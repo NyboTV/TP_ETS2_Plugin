@@ -47,7 +47,6 @@ const log = {
     info: (msg) => console.log(`${colors.dim}  ${msg}${colors.reset}`),
     warn: (msg) => console.log(`${colors.fg.yellow}⚠ ${msg}${colors.reset}`),
     error: (msg) => console.error(`\n${colors.fg.red}${colors.bright}✖ ${msg}${colors.reset}\n`),
-    error: (msg) => console.error(`\n${colors.fg.red}${colors.bright}✖ ${msg}${colors.reset}\n`),
     divider: () => console.log(`${colors.dim}${"─".repeat(50)}${colors.reset}`)
 };
 
@@ -82,6 +81,18 @@ const rl = readline.createInterface({
 const ask = (query) => new Promise(resolve => rl.question(`${colors.fg.yellow}?${colors.reset} ${colors.bright}${query}${colors.reset}`, resolve));
 
 // Helpers
+async function removeWithRetry(targetPath, attempts = 5) {
+    for (let i = 0; i < attempts; i++) {
+        try {
+            await fs.remove(targetPath);
+            return;
+        } catch (err) {
+            if (i === attempts - 1) throw err;
+            await new Promise(resolve => setTimeout(resolve, 400));
+        }
+    }
+}
+
 async function ThroughDirectory(Directory, Files = [], Folder = []) {
     const items = await fs.readdir(Directory);
     for (const item of items) {
@@ -112,22 +123,38 @@ function getGhPath() {
     }
 }
 
-async function getChangelogInfo() {
-    const changelogPath = path.join(ROOT_DIR, 'CHANGELOG.md');
-    if (!await fs.pathExists(changelogPath)) throw new Error('CHANGELOG.md not found!');
+async function getChangelogInfo(options = { stripTestBuildSection: true }) {
+    let changelogPath = path.join(ROOT_DIR, 'CHANGELOG.md');
+    if (!await fs.pathExists(changelogPath)) {
+        changelogPath = path.join(ROOT_DIR, 'changelog.md');
+    }
+    if (!await fs.pathExists(changelogPath)) throw new Error('CHANGELOG.md / changelog.md not found!');
     const content = await fs.readFile(changelogPath, 'utf-8');
-    const lines = content.split('\n');
-    let title = '', body = [], foundTitle = false;
+    const lines = content.split(/\r?\n/);
+    let title = '', body = [], foundTitle = false, skippingTestSection = false;
     for (const line of lines) {
-        if (line.trim().startsWith('# ')) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('# ')) {
             if (!foundTitle) {
-                title = line.trim().substring(2).trim();
+                title = trimmed.substring(2).trim();
                 foundTitle = true;
             } else {
-                if (line.trim().match(/^#\s+V\d+/)) break;
+                if (trimmed.match(/^#\s+V\d+/)) break;
                 body.push(line);
             }
         } else if (foundTitle) {
+            if (trimmed === '---') break;
+            if (options.stripTestBuildSection && trimmed.match(/^##\s+.*Latest Changes in This Test Build/i)) {
+                skippingTestSection = true;
+                continue;
+            }
+            if (skippingTestSection) {
+                if (trimmed.startsWith('## ')) {
+                    skippingTestSection = false;
+                } else {
+                    continue;
+                }
+            }
             body.push(line);
         }
     }
@@ -166,6 +193,11 @@ function checkWsl() {
 
 // ==== Core Build Logic ====
 
+function computeTpVersionInt(versionStr) {
+    const [maj = 5, min = 0, pat = 0] = String(versionStr).split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+    return maj * 10000 + min * 100 + pat;
+}
+
 async function incrementVersion(type = 'patch') {
     const pkgJsonPath = path.join(ROOT_DIR, 'package.json');
     const pkgJson = await fs.readJson(pkgJsonPath);
@@ -183,7 +215,7 @@ async function incrementVersion(type = 'patch') {
     const entryTpPath = path.join(ROOT_DIR, 'entry.tp');
     if (await fs.pathExists(entryTpPath)) {
         const entryTp = await fs.readJson(entryTpPath);
-        entryTp.version = major; // Or whatever version integer logic TP needs
+        entryTp.version = computeTpVersionInt(newVersion);
         await fs.writeJson(entryTpPath, entryTp, { spaces: 2 });
     }
 
@@ -208,10 +240,7 @@ async function setCustomVersion(newVersion) {
     const entryTpPath = path.join(ROOT_DIR, 'entry.tp');
     if (await fs.pathExists(entryTpPath)) {
         const entryTp = await fs.readJson(entryTpPath);
-        const major = parseInt(newVersion.split('.')[0]);
-        if (!isNaN(major)) {
-            entryTp.version = major;
-        }
+        entryTp.version = computeTpVersionInt(newVersion);
         await fs.writeJson(entryTpPath, entryTp, { spaces: 2 });
     }
 
@@ -228,10 +257,10 @@ async function compileAndPackageEnv(isWsl, targetPlatforms) {
     const envName = isWsl ? 'WSL (Linux/Mac)' : 'Windows native';
 
     // 1. Clean temp & outputs
-    await fs.remove(path.join(ROOT_DIR, 'node_modules'));
-    await fs.remove(path.join(ROOT_DIR, 'dist'));
-    await fs.remove(path.join(ROOT_DIR, 'build'));
-    await fs.remove(PKG_OUT_DIR);
+    await removeWithRetry(path.join(ROOT_DIR, 'node_modules'));
+    await removeWithRetry(path.join(ROOT_DIR, 'dist'));
+    await removeWithRetry(path.join(ROOT_DIR, 'build'));
+    await removeWithRetry(PKG_OUT_DIR);
     await fs.ensureDir(PKG_OUT_DIR);
 
     // 2. Install
@@ -305,8 +334,11 @@ async function prepareTppUploads(targetPlatforms, version) {
                 }
             }
 
-            // Copy configs and metadata
+            // Copy configs, WebView UI, and metadata
             await fs.copy(path.join(ROOT_DIR, 'config'), path.join(stagingPath, 'config'));
+            if (await fs.pathExists(path.join(ROOT_DIR, 'webui'))) {
+                await fs.copy(path.join(ROOT_DIR, 'webui'), path.join(stagingPath, 'webui'));
+            }
             await fs.copy(path.join(ROOT_DIR, 'entry.tp'), path.join(stagingPath, 'entry.tp'));
             if (await fs.pathExists(path.join(ROOT_DIR, 'LICENSE'))) {
                 await fs.copy(path.join(ROOT_DIR, 'LICENSE'), path.join(stagingPath, 'LICENSE'));
@@ -324,6 +356,10 @@ async function prepareTppUploads(targetPlatforms, version) {
             if (await fs.pathExists(scsSource)) {
                 await fs.copy(scsSource, path.join(stagingPath, 'bin', 'scs-sdk-plugin', platform.scs));
             }
+            const truckDashLicense = path.join(ROOT_DIR, 'bin', 'scs-sdk-plugin', 'LICENSE-truckdash-telemetry.txt');
+            if (await fs.pathExists(truckDashLicense)) {
+                await fs.copy(truckDashLicense, path.join(stagingPath, 'bin', 'scs-sdk-plugin', 'LICENSE-truckdash-telemetry.txt'));
+            }
 
             const { Files, Folder } = await ThroughDirectory(stagingPath);
             const allItems = [...Folder, ...Files];
@@ -334,11 +370,12 @@ async function prepareTppUploads(targetPlatforms, version) {
             const zip = new AdmZip();
             zip.addLocalFolder(stagingPath, APP_NAME);
 
-            // Attempt to preserve UNIX executable permissions for Mac and Linux binaries
+            // Preserve UNIX executable permissions (0o755) for Mac and Linux binaries
             if (platform.name === 'linux' || platform.name === 'mac') {
                 const exeEntry = zip.getEntry(`${APP_NAME}/${APP_NAME}${platform.ext}`);
                 if (exeEntry) {
-                    exeEntry.header.attr = 0o100755 << 16; // UNIX permissions 755
+                    exeEntry.header.made = 0x0314; // UNIX (3) + ZIP 2.0 (20)
+                    exeEntry.header.attr = (0o100755 << 16) >>> 0; // Unsigned UNIX 0o100755
                 }
             }
 
@@ -363,8 +400,8 @@ async function runBuildProcess(platformsToBuild) {
 
     // Cleanup
     log.header(`Starting Build for v${currentVersion}`);
-    await fs.remove(DIST_DIR);
-    await fs.remove(TMP_DIR);
+    await removeWithRetry(DIST_DIR);
+    await removeWithRetry(TMP_DIR);
     await fs.ensureDir(DIST_DIR);
 
     const winPlats = platformsToBuild.filter(p => !p.wsl);
@@ -382,18 +419,21 @@ async function runBuildProcess(platformsToBuild) {
         }
 
         log.step('Final cleanup...');
-        await fs.remove(TMP_DIR); // Removes intermediate staging and pkg_binaries
-        await fs.remove(path.join(ROOT_DIR, 'dist')); // Removes tsc output
-        await fs.remove(path.join(ROOT_DIR, 'build')); // Clean up any old build folders
+        await removeWithRetry(TMP_DIR); // Removes intermediate staging and pkg_binaries
+        await removeWithRetry(path.join(ROOT_DIR, 'dist')); // Removes tsc output
+        await removeWithRetry(path.join(ROOT_DIR, 'build')); // Clean up any old build folders
 
-        // Restore cleanly for IDE usage
-        const restoreSpinner = new Spinner('Restoring local node_modules via Windows for workspace...').start();
-        await runCommand('npm install');
-        restoreSpinner.stop(true);
+        // Restore cleanly for IDE usage only if WSL replaced Windows node_modules
+        if (wslPlats.length > 0) {
+            const restoreSpinner = new Spinner('Restoring local node_modules via Windows for workspace...').start();
+            await runCommand('npm install');
+            restoreSpinner.stop(true);
+        }
 
         log.success(`Build process complete. Packages in ${DIST_DIR}`);
     } catch (e) {
         log.error(`Process halted: ${e.message}`);
+        process.exitCode = 1;
     }
 }
 
@@ -419,6 +459,57 @@ async function runGitUpload() {
     }
 }
 
+async function prepareReleaseDraftFile() {
+    const pkgJson = await fs.readJson(path.join(ROOT_DIR, 'package.json'));
+    const version = pkgJson.version;
+    const { title, body } = await getChangelogInfo({ stripTestBuildSection: true });
+
+    await fs.ensureDir(DIST_DIR);
+    const allDistFiles = await fs.readdir(DIST_DIR);
+    const tppAssets = allDistFiles.filter(a => a.endsWith('.tpp')).sort();
+    const expectedAssets = [
+        `ETS2_Dashboard_win_v${version}.tpp`,
+        `ETS2_Dashboard_linux_v${version}.tpp`,
+        `ETS2_Dashboard_mac_v${version}.tpp`
+    ];
+
+    const assetChecklist = expectedAssets.map(name => {
+        const present = tppAssets.includes(name);
+        if (present) {
+            return `- [x] \`${name}\` (ready in \`Releases/\`)`;
+        }
+        const osNote = name.includes('_win_') ? 'build with `node scripts/build.js --win`' : 'requires WSL (`node scripts/build.js --wsl`)';
+        return `- [ ] \`${name}\` (${osNote})`;
+    }).join('\n');
+
+    const draftPath = path.join(DIST_DIR, `v${version}_GitHub_Release_Draft.md`);
+    const draftContent = [
+        `# GitHub Release Draft — v${version}`,
+        '',
+        `- **Tag:** \`v${version}\``,
+        `- **Target Branch:** \`master\``,
+        `- **Release Title:** \`${title}\``,
+        `- **GitHub Draft UI:** https://github.com/NyboTV/TP_ETS2_Plugin/releases/new?tag=v${version}&target=master`,
+        '',
+        '## Assets Checklist',
+        assetChecklist,
+        '',
+        '## Go-Live Sequence (Simultaneous Release)',
+        `1. Commit and push the tested \`v${version}\` code to \`master\` (\`git push origin master\`).`,
+        `2. Immediately create & publish the GitHub Release \`v${version}\` (or upload via \`gh release create v${version} -t "${title}" -F release_notes.txt -d ...\` / \`node scripts/build.js --draft\`) so existing \`v5.1.9\` clients immediately receive \`v${version}\` instead of hitting an older release asset.`,
+        `3. Starting with \`v${version}\`, the fixed \`UpdateService.ts\` only checks published GitHub Releases (\`/releases/latest\`), never unfinished \`master\` commits.`,
+        '',
+        '## Release Notes (Ready to Paste)',
+        '',
+        body,
+        ''
+    ].join('\n');
+
+    await fs.writeFile(draftPath, draftContent, 'utf-8');
+    log.success(`Prepared release draft file: ${draftPath}`);
+    return draftPath;
+}
+
 async function runGitHubRelease(mode = 'draft') {
     log.header(`GitHub Release (${mode === 'draft' ? 'Draft New' : 'Update Latest'})`);
 
@@ -438,11 +529,12 @@ async function runGitHubRelease(mode = 'draft') {
 
     const pkgJson = await fs.readJson(path.join(ROOT_DIR, 'package.json'));
     const version = pkgJson.version;
-    const { title, body } = await getChangelogInfo();
+    const { title, body } = await getChangelogInfo({ stripTestBuildSection: true });
 
-    const assets = await fs.readdir(DIST_DIR);
+    const allDistFiles = await fs.pathExists(DIST_DIR) ? await fs.readdir(DIST_DIR) : [];
+    const assets = allDistFiles.filter(a => a.endsWith('.tpp'));
     if (assets.length === 0) {
-        log.error('No .tpp files found in dist_package/. Build first!');
+        log.error('No .tpp files found in Releases/. Build first!');
         return;
     }
     const assetPaths = assets.map(a => `"${path.join(DIST_DIR, a)}"`).join(' ');
@@ -580,11 +672,20 @@ async function showMenu() {
 // Start
 const args = process.argv.slice(2);
 if (args.includes('--win')) {
+    rl.close();
     runBuildProcess([platforms[0]]).catch(err => { log.error(err); process.exit(1); });
 } else if (args.includes('--wsl')) {
+    rl.close();
     runBuildProcess([platforms[1], platforms[2]]).catch(err => { log.error(err); process.exit(1); });
 } else if (args.includes('--all')) {
+    rl.close();
     runBuildProcess(platforms).catch(err => { log.error(err); process.exit(1); });
+} else if (args.includes('--prepare-draft')) {
+    rl.close();
+    prepareReleaseDraftFile().catch(err => { log.error(err); process.exit(1); });
+} else if (args.includes('--draft')) {
+    rl.close();
+    runGitHubRelease('draft').catch(err => { log.error(err); process.exit(1); });
 } else {
     showMenu().catch(err => {
         log.error(`Process fatal error: ${err.message}`);

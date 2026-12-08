@@ -1,6 +1,16 @@
 import { createCanvas, Canvas, CanvasRenderingContext2D } from 'canvas';
 import { configService } from '../services/ConfigService';
 import { logger } from '../services/LoggerService';
+import { t } from '../utils/i18n';
+import {
+    computeBatteryScale,
+    computeCleanRpmScale,
+    evaluateSpeeding,
+    resolveSignStyle,
+    SpeedLimitWarningMode,
+} from '../utils/gaugeHelpers';
+
+let lastBatteryIs12V = false;
 
 // Constants for Gauge Appearance
 const GAUGE_WIDTH = 400;
@@ -285,24 +295,14 @@ const drawSpeedometerBackground = (ctx: any, max: number, unit: string, design: 
     const step = 2;
 
     for (let v = 0; v <= max; v += step) {
-
+        const useNonLinear = isKmh && max > 120;
         let angle: number;
-        if (isKmh) {
+        if (useNonLinear) {
             angle = getSpeedAngle(v, max, startAngle, totalAngle);
         } else {
-            // Linear fallback for MPH
             const percent = v / max;
             angle = startAngle + (percent * totalAngle);
         }
-
-        // Minor/Major logic
-        // 0-70: Major every 10
-        // 70+: Major every 20? 
-        // User said: "Ab da dann 20er schritten" for LABELS.
-        // But Ticks? Usually ticks remain consistent or follow the grid.
-        // Let's keep Major Ticks every 10 globally, but only LABEL specific ones.
-        // OR: Major ticks every 10 in R1, Major ticks every 20 in R2?
-        // Let's do Major every 10 globally for ticks, but label selectively.
 
         const isMajor = v % 10 === 0;
 
@@ -329,17 +329,16 @@ const drawSpeedometerBackground = (ctx: any, max: number, unit: string, design: 
         if (isMajor) {
             let showLabel = false;
 
-            if (isKmh) {
+            if (useNonLinear) {
                 if (v <= 100) {
-                    // 0..100: Show every 10
                     showLabel = true;
-                } else {
-                    // >100: Show every 20 (120, 140...)
-                    if ((v - 100) % 20 === 0) showLabel = true;
+                } else if ((v - 100) % 20 === 0) {
+                    showLabel = true;
                 }
+            } else if (!isKmh || max > 120) {
+                if (v % 20 === 0) showLabel = true;
             } else {
-                // MPH: Every 10
-                if (v % 20 === 0) showLabel = true; // Less crowded for MPH
+                showLabel = true;
             }
 
             if (showLabel) {
@@ -373,7 +372,7 @@ const drawSpeedNeedle = (ctx: any, value: number, max: number, unit: string, des
     const totalAngle = endAngle - startAngle;
 
     let angle: number;
-    if (unit === 'KM/H') {
+    if (unit === 'KM/H' && max > 120) {
         angle = getSpeedAngle(value, max, startAngle, totalAngle);
     } else {
         const v = Math.min(Math.max(value, 0), max);
@@ -413,10 +412,99 @@ const drawSpeedNeedle = (ctx: any, value: number, max: number, unit: string, des
     ctx.restore();
 };
 
-const getSpeedGauge = (speed: number, unit: string) => {
+const drawSpeedWarningOverlay = (
+    ctx: any,
+    isSpeeding: boolean,
+    limit: number,
+    warningMode: SpeedLimitWarningMode,
+    signStyle: 'EU' | 'US',
+    warningColor: string
+) => {
+    if (warningMode === 'Icon + Red Number' && isSpeeding) {
+        const cx = CENTER_X;
+        const cy = CENTER_Y + 42;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 20);
+        ctx.lineTo(cx + 21, cy + 16);
+        ctx.lineTo(cx - 21, cy + 16);
+        ctx.closePath();
+        ctx.fillStyle = warningColor;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 20px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('!', cx, cy + 3);
+        ctx.restore();
+        return;
+    }
+
+    if (warningMode === 'Sign + Red Number' && limit > 0) {
+        const cx = CENTER_X;
+        const cy = CENTER_Y + 42;
+        ctx.save();
+        if (signStyle === 'US') {
+            const w = 48;
+            const h = 52;
+            const x = cx - w / 2;
+            const y = cy - h / 2;
+            const r = 6;
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.lineTo(x + w - r, y);
+            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+            ctx.lineTo(x + w, y + h - r);
+            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            ctx.lineTo(x + r, y + h);
+            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+            ctx.lineTo(x, y + r);
+            ctx.quadraticCurveTo(x, y, x + r, y);
+            ctx.closePath();
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.lineWidth = isSpeeding ? 4 : 3;
+            ctx.strokeStyle = isSpeeding ? warningColor : '#111111';
+            ctx.stroke();
+
+            ctx.fillStyle = '#111111';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = 'bold 9px Arial';
+            ctx.fillText('LIMIT', cx, cy - 13);
+            ctx.font = `bold ${limit >= 100 ? 18 : 22}px Arial`;
+            ctx.fillText(limit.toString(), cx, cy + 8);
+        } else {
+            ctx.beginPath();
+            ctx.arc(cx, cy, 24, 0, 2 * Math.PI);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = isSpeeding ? warningColor : '#cc0000';
+            ctx.stroke();
+
+            ctx.fillStyle = '#111111';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = `bold ${limit >= 100 ? 18 : 22}px Arial`;
+            ctx.fillText(limit.toString(), cx, cy + 1);
+        }
+        ctx.restore();
+    }
+};
+
+const getSpeedGauge = (
+    speed: number,
+    unit: string,
+    opts?: { isSpeeding: boolean; limit: number; warningMode: SpeedLimitWarningMode; signStyle: 'EU' | 'US' }
+) => {
     const design = configService.designCfg.speed;
     const isMiles = unit === 'miles';
-    const max = isMiles ? 130 : 220;
+    const max = design.maxValue && design.maxValue > 0 ? Math.round(design.maxValue) : (isMiles ? 130 : 220);
     const unitText = isMiles ? 'MPH' : 'KM/H';
     const cacheKey = `speed_${max}_${unitText}_${JSON.stringify(design)}`;
 
@@ -428,9 +516,15 @@ const getSpeedGauge = (speed: number, unit: string) => {
     const ctx = canvas.getContext('2d');
     ctx.drawImage(bgCanvas, 0, 0);
 
+    const warningMode = opts?.warningMode ?? 'Red Number';
+    const isSpeeding = Boolean(opts?.isSpeeding);
+    const warningColor = design.warningColor || '#ef4444';
+
+    drawSpeedWarningOverlay(ctx, isSpeeding, opts?.limit ?? 0, warningMode, opts?.signStyle ?? 'EU', warningColor);
+
     if (design.showNumber) {
         ctx.font = `bold ${Math.round(40 * design.numberFontScale)}px ${design.fontFamily}`;
-        ctx.fillStyle = design.textColor;
+        ctx.fillStyle = (warningMode !== 'Off' && isSpeeding) ? warningColor : design.textColor;
         ctx.textAlign = 'center';
         ctx.fillText(Math.round(speed).toString(), CENTER_X, CENTER_Y + 120);
 
@@ -446,11 +540,11 @@ const getSpeedGauge = (speed: number, unit: string) => {
 
 const getRPMGauge = (rpm: number, maxRpm: number) => {
     const design = configService.designCfg.rpm;
-    const max = maxRpm > 0 ? maxRpm : 3000;
-    const cacheKey = `rpm_${max}_${JSON.stringify(design)}`;
+    const { maxRpm: cleanMax, steps } = computeCleanRpmScale(maxRpm, design.maxValue);
+    const cacheKey = `rpm_${cleanMax}_${steps}_${JSON.stringify(design)}`;
 
     const bgCanvas = getCachedBackground(cacheKey, (ctx) => {
-        drawGaugeBackground(ctx, 'RPM', 0, max, 10, 'RPM', design);
+        drawGaugeBackground(ctx, 'RPM', 0, cleanMax, steps, 'RPM', design);
 
         const startAngle = 0.75 * Math.PI;
         const endAngle = 2.25 * Math.PI;
@@ -468,7 +562,7 @@ const getRPMGauge = (rpm: number, maxRpm: number) => {
     const ctx = canvas.getContext('2d');
     ctx.drawImage(bgCanvas, 0, 0);
 
-    drawNeedle(ctx, rpm, 0, max, design);
+    drawNeedle(ctx, rpm, 0, cleanMax, design);
 
     if (design.showNumber) {
         ctx.font = `bold ${Math.round(30 * design.numberFontScale)}px ${design.fontFamily}`;
@@ -480,25 +574,26 @@ const getRPMGauge = (rpm: number, maxRpm: number) => {
     return canvas.toBuffer('image/png', { compressionLevel: 3 }).toString('base64');
 };
 
-const getFuelGauge = (fuel: number, capacity: number) => {
+const getFuelGauge = (fuel: number, capacity: number, unitLabel: string = 'L') => {
     const design = configService.designCfg.fuel;
-    const cacheKey = `fuel_${capacity}_${JSON.stringify(design)}`;
+    const safeCapacity = Math.max(capacity, 1);
+    const cacheKey = `fuel_${Math.round(safeCapacity)}_${unitLabel}_${JSON.stringify(design)}`;
 
     const bgCanvas = getCachedBackground(cacheKey, (ctx) => {
-        drawGaugeBackground(ctx, 'FUEL', 0, capacity, 2, '', design, true);
+        drawGaugeBackground(ctx, 'FUEL', 0, safeCapacity, 2, '', design, true);
     });
 
     const canvas = createCanvas(GAUGE_WIDTH, GAUGE_HEIGHT);
     const ctx = canvas.getContext('2d');
     ctx.drawImage(bgCanvas, 0, 0);
 
-    drawNeedle(ctx, fuel, 0, capacity, design);
+    drawNeedle(ctx, fuel, 0, safeCapacity, design);
 
     if (design.showNumber) {
         ctx.font = `bold ${Math.round(24 * design.numberFontScale)}px ${design.fontFamily}`;
         ctx.fillStyle = design.textColor;
         ctx.textAlign = 'center';
-        ctx.fillText(`${Math.round(fuel)} L`, CENTER_X, CENTER_Y + 120);
+        ctx.fillText(`${Math.round(fuel)} ${unitLabel}`, CENTER_X, CENTER_Y + 120);
     }
 
     return canvas.toBuffer('image/png', { compressionLevel: 3 }).toString('base64');
@@ -528,7 +623,7 @@ const getGenericGauge = (value: number, min: number, max: number, steps: number,
     return canvas.toBuffer('image/png', { compressionLevel: 3 }).toString('base64');
 };
 
-const getPedalMonitor = (throttle: number, brake: number, clutch: number) => {
+const getPedalMonitor = (throttle: number, brake: number, clutch: number, language: string = 'EN') => {
     const design = configService.designCfg.pedals;
     const cacheKey = `pedals_bg_${JSON.stringify(design)}`;
 
@@ -571,9 +666,10 @@ const getPedalMonitor = (throttle: number, brake: number, clutch: number) => {
         ctx.fillText(`${Math.round(value * 100)}%`, x + barWidth / 2, startY - 20);
     };
 
-    drawPedalOverlay(startX, throttle, '#4caf50', 'Gas');
-    drawPedalOverlay(startX + barWidth + spacing, brake, '#f44336', 'Bremse');
-    drawPedalOverlay(startX + 2 * (barWidth + spacing), clutch, '#2196f3', 'Kuppl.');
+    const pedalLabels = t(language).pedals;
+    drawPedalOverlay(startX, throttle, '#4caf50', pedalLabels.throttle);
+    drawPedalOverlay(startX + barWidth + spacing, brake, '#f44336', pedalLabels.brake);
+    drawPedalOverlay(startX + 2 * (barWidth + spacing), clutch, '#2196f3', pedalLabels.clutch);
 
     return canvas.toBuffer('image/png', { compressionLevel: 3 }).toString('base64');
 };
@@ -582,29 +678,63 @@ const getPedalMonitor = (throttle: number, brake: number, clutch: number) => {
 const backgroundCache: Record<string, Canvas> = {};
 const lastRenderValues: Record<string, number> = {};
 const lastRenderTime: Record<string, number> = {};
+const lastRenderSignatures: Record<string, string> = {};
+let designVersion = 0;
+
+configService.on('designConfigChanged', () => {
+    for (const key of Object.keys(backgroundCache)) {
+        delete backgroundCache[key];
+    }
+    for (const key of Object.keys(lastRenderTime)) {
+        delete lastRenderTime[key];
+    }
+    for (const key of Object.keys(lastRenderSignatures)) {
+        delete lastRenderSignatures[key];
+    }
+    designVersion++;
+    logger.debug(`[GaugeMapper] Cleared gauge caches after designs.json update (v${designVersion})`);
+});
 
 const RENDER_THROTTLE_MS = 100; // Standard: Max 10 FPS
 const SIGNIFICANT_CHANGE_PCT = 0.005; // 0.5% change
+const SETTLE_EPSILON = 0.01;
 
-const shouldReRender = (id: string, value: number, max: number, multiplier: number = 1, forceIntervalMs: number = 500): boolean => {
+const shouldReRender = (
+    id: string,
+    value: number,
+    max: number,
+    signature: string,
+    multiplier: number = 1,
+    settleDelayMs: number = 500,
+    significantChangePct: number = SIGNIFICANT_CHANGE_PCT,
+    baseThrottleMs: number = RENDER_THROTTLE_MS
+): boolean => {
     const now = Date.now();
-    const lastTime = lastRenderTime[id] || 0;
-    const lastVal = lastRenderValues[id] ?? -999;
+    const lastTime = lastRenderTime[id];
+    const lastVal = lastRenderValues[id];
+    const lastSig = lastRenderSignatures[id];
 
-    const throttleTime = RENDER_THROTTLE_MS * multiplier;
-
-    // Force render if enough time passed
-    if (now - lastTime > forceIntervalMs) return true;
-
-    // Check for significant change
-    const diff = Math.abs(value - lastVal);
-    const threshold = max * SIGNIFICANT_CHANGE_PCT;
-
-    if (diff > threshold) {
-        if (now - lastTime >= throttleTime) return true;
+    // Always render initial frame or whenever unit/design signature changed
+    if (lastTime === undefined || lastVal === undefined || lastSig !== signature) {
+        return true;
     }
 
-    return false;
+    const diff = Math.abs(value - lastVal);
+    // Skip periodic re-renders completely when value and signature have not changed
+    if (diff <= SETTLE_EPSILON) {
+        return false;
+    }
+
+    const safeMax = Math.max(max, 1);
+    const threshold = safeMax * significantChangePct;
+    const throttleTime = baseThrottleMs * multiplier;
+
+    if (diff > threshold) {
+        return now - lastTime >= throttleTime;
+    }
+
+    // Flush tiny remaining drift (0.01 < diff <= threshold) once settleDelayMs elapsed
+    return now - lastTime >= settleDelayMs;
 };
 
 const getCachedBackground = (key: string, drawFn: (ctx: CanvasRenderingContext2D) => void): Canvas => {
@@ -623,66 +753,202 @@ export const mapGaugeStates = async (telemetry: any) => {
     if (!telemetry) return states;
 
     const basics = configService.userCfg.Basics;
+    const cfg = configService.cfg;
     const unit = basics.unit.toLowerCase();
+    const langCode = basics.language || 'EN';
+    const fastBaseThrottleMs = Math.max(50, Math.min(RENDER_THROTTLE_MS, cfg.refreshInterval || 50));
 
     // Mapping helper
-    const processGauge = (id: string, value: number, max: number, renderFn: () => string, multiplier: number = 1, forceInterval: number = 500) => {
-        if (shouldReRender(id, value, max, multiplier, forceInterval)) {
+    const processGauge = (
+        id: string,
+        value: number,
+        max: number,
+        signature: string,
+        renderFn: () => string,
+        multiplier: number = 1,
+        settleDelayMs: number = 500,
+        significantChangePct: number = SIGNIFICANT_CHANGE_PCT,
+        baseThrottleMs: number = RENDER_THROTTLE_MS
+    ) => {
+        if (shouldReRender(id, value, max, signature, multiplier, settleDelayMs, significantChangePct, baseThrottleMs)) {
             const result = renderFn();
             lastRenderValues[id] = value;
             lastRenderTime[id] = Date.now();
+            lastRenderSignatures[id] = signature;
             states.push({ id, value: result });
         }
     };
 
-    // 1. Speed (Fast - 100ms throttle, 500ms force)
-    let speed = telemetry.speed || 0;
-    if (unit === 'miles') speed = speed * 2.236936;
-    else speed = speed * 3.6;
-    if (speed < 0) speed = Math.abs(speed);
+    // 1. Speed (Responsive: up to 20 FPS when Refresh_Interval <= 50ms, 200ms settle)
+    const speedEval = evaluateSpeeding(
+        telemetry.speed || 0,
+        telemetry.speedLimit || 0,
+        basics.unit,
+        cfg.speedLimitToleranceKmh ?? 5,
+        cfg.speedLimitToleranceMph ?? 4
+    );
+    const speed = speedEval.speed;
+    const speedDesignMax = configService.designCfg.speed?.maxValue;
+    const speedMaxDial = speedDesignMax && speedDesignMax > 0 ? Math.round(speedDesignMax) : (unit === 'miles' ? 130 : 220);
+    const warningMode = (cfg.speedLimitWarning || 'Red Number') as SpeedLimitWarningMode;
+    const signStyle = resolveSignStyle(cfg.speedLimitSignStyle, telemetry.game ?? 1);
+    const speedSigLimit = warningMode === 'Sign + Red Number' ? speedEval.limit : 0;
 
-    processGauge('Nybo.ETS2.Gauges.SpeedGauge', speed, unit === 'miles' ? 130 : 220, () => getSpeedGauge(speed, unit));
+    processGauge(
+        'Nybo.ETS2.Gauges.SpeedGauge',
+        speed,
+        speedMaxDial,
+        `v${designVersion}_${unit}_${speedMaxDial}_${warningMode}_${signStyle}_${speedEval.isSpeeding}_${speedSigLimit}`,
+        () => getSpeedGauge(speed, unit, { isSpeeding: speedEval.isSpeeding, limit: speedEval.limit, warningMode, signStyle }),
+        1,
+        200,
+        0.0025,
+        fastBaseThrottleMs
+    );
 
-    // 2. RPM (Fast - 100ms throttle, 500ms force)
+    // 2. RPM (Responsive: up to 20 FPS when Refresh_Interval <= 50ms, 200ms settle)
     const rpm = telemetry.engineRpm || 0;
     const maxRpm = telemetry.engineRpmMax || 3000;
-    processGauge('Nybo.ETS2.Gauges.RPMGauge', rpm, maxRpm, () => getRPMGauge(rpm, maxRpm));
+    const { maxRpm: cleanRpmMax } = computeCleanRpmScale(maxRpm, configService.designCfg.rpm?.maxValue);
+    processGauge(
+        'Nybo.ETS2.Gauges.RPMGauge',
+        rpm,
+        cleanRpmMax,
+        `v${designVersion}_${cleanRpmMax}`,
+        () => getRPMGauge(rpm, maxRpm),
+        1,
+        200,
+        0.0025,
+        fastBaseThrottleMs
+    );
 
-    // 3. Fuel (Ultra Slow - x10 throttle (1s), 5s force)
-    const fuel = telemetry.fuel || 0;
-    const fuelCap = telemetry.fuelCapacity || 100;
-    processGauge('Nybo.ETS2.Gauges.FuelGauge', fuel, fuelCap, () => getFuelGauge(fuel, fuelCap), 10, 5000);
+    // 3. Fuel (Slow - x10 throttle (1s), 5s settle)
+    let fuel = telemetry.fuel || 0;
+    let fuelCap = telemetry.fuelCapacity || 100;
+    let fuelUnitLabel = 'L';
+    if (basics.fluid === 1) {
+        fuel = fuel / 3.785;
+        fuelCap = fuelCap / 3.785;
+        fuelUnitLabel = 'US gal';
+    } else if (basics.fluid === 2) {
+        fuel = fuel / 4.546;
+        fuelCap = fuelCap / 4.546;
+        fuelUnitLabel = 'UK gal';
+    }
+    const safeFuelCap = Math.max(fuelCap, 1);
+    processGauge(
+        'Nybo.ETS2.Gauges.FuelGauge',
+        fuel,
+        safeFuelCap,
+        `v${designVersion}_${Math.round(safeFuelCap)}_${fuelUnitLabel}`,
+        () => getFuelGauge(fuel, safeFuelCap, fuelUnitLabel),
+        10,
+        5000
+    );
 
-    // 4. Technical Gauges (Ultra Slow - x10 throttle (1s), 5s force)
+    // 4. Technical Gauges (Slow - x10 throttle (1s), 5s settle)
+    const usePsi = (cfg.pressureUnit || 'Bar') === 'PSI';
+
     // Air Pressure
-    const airBar = (telemetry.airPressure || 0) / 14.5038;
-    processGauge('Nybo.ETS2.Gauges.AirPressureGauge', airBar, 16, () => getGenericGauge(airBar, 0, 16, 8, 'AIR', 'Bar', 'air'), 10, 5000);
+    const airPsi = telemetry.airPressure || 0;
+    const airVal = usePsi ? airPsi : (airPsi / 14.5038);
+    const airMax = usePsi ? 150 : 16;
+    const airSteps = usePsi ? 6 : 8;
+    const airUnitLabel = usePsi ? 'PSI' : 'Bar';
+    processGauge(
+        'Nybo.ETS2.Gauges.AirPressureGauge',
+        airVal,
+        airMax,
+        `v${designVersion}_${airUnitLabel}`,
+        () => getGenericGauge(airVal, 0, airMax, airSteps, 'AIR', airUnitLabel, 'air'),
+        10,
+        5000
+    );
 
-    // Water Temp
-    processGauge('Nybo.ETS2.Gauges.WaterTempGauge', telemetry.waterTemperature || 0, 120, () =>
-        getGenericGauge(telemetry.waterTemperature || 0, 0, 120, 6, 'WATER', '°C', 'water'), 10, 5000);
+    // Water & Oil Temp (respect Celsius / Fahrenheit setting)
+    const isFahrenheit = basics.temp === 'Fahrenheit';
+    const tempUnit = isFahrenheit ? '°F' : '°C';
 
-    // Oil Temp
-    processGauge('Nybo.ETS2.Gauges.OilTempGauge', telemetry.oilTemperature || 0, 150, () =>
-        getGenericGauge(telemetry.oilTemperature || 0, 0, 150, 5, 'OIL TEMP', '°C', 'oilTemp'), 10, 5000);
+    const rawWater = telemetry.waterTemperature || 0;
+    const waterTemp = isFahrenheit ? (rawWater * 9 / 5) + 32 : rawWater;
+    const waterMax = isFahrenheit ? 250 : 120;
+    const waterSteps = isFahrenheit ? 5 : 6;
+    processGauge(
+        'Nybo.ETS2.Gauges.WaterTempGauge',
+        waterTemp,
+        waterMax,
+        `v${designVersion}_${tempUnit}`,
+        () => getGenericGauge(waterTemp, 0, waterMax, waterSteps, 'WATER', tempUnit, 'water'),
+        10,
+        5000
+    );
+
+    const rawOil = telemetry.oilTemperature || 0;
+    const oilTemp = isFahrenheit ? (rawOil * 9 / 5) + 32 : rawOil;
+    const oilMax = isFahrenheit ? 300 : 150;
+    const oilSteps = isFahrenheit ? 6 : 5;
+    processGauge(
+        'Nybo.ETS2.Gauges.OilTempGauge',
+        oilTemp,
+        oilMax,
+        `v${designVersion}_${tempUnit}`,
+        () => getGenericGauge(oilTemp, 0, oilMax, oilSteps, 'OIL TEMP', tempUnit, 'oilTemp'),
+        10,
+        5000
+    );
 
     // Oil Pressure
-    const oilBar = (telemetry.oilPressure || 0) / 14.5038;
-    processGauge('Nybo.ETS2.Gauges.OilPressureGauge', oilBar, 10, () =>
-        getGenericGauge(oilBar, 0, 10, 5, 'OIL PRES', 'Bar', 'oilPressure'), 10, 5000);
+    const oilPsi = telemetry.oilPressure || 0;
+    const oilPressVal = usePsi ? oilPsi : (oilPsi / 14.5038);
+    const oilPressMax = usePsi ? 100 : 10;
+    const oilPressSteps = usePsi ? 10 : 5;
+    const oilPressUnitLabel = usePsi ? 'PSI' : 'Bar';
+    processGauge(
+        'Nybo.ETS2.Gauges.OilPressureGauge',
+        oilPressVal,
+        oilPressMax,
+        `v${designVersion}_${oilPressUnitLabel}`,
+        () => getGenericGauge(oilPressVal, 0, oilPressMax, oilPressSteps, 'OIL PRES', oilPressUnitLabel, 'oilPressure'),
+        10,
+        5000
+    );
 
-    // Battery Voltage
-    processGauge('Nybo.ETS2.Gauges.BatteryGauge', telemetry.batteryVoltage || 0, 30, () =>
-        getGenericGauge(telemetry.batteryVoltage || 0, 0, 30, 6, 'BATTERY', 'V', 'battery'), 10, 5000);
+    // Battery Voltage (12V car vs 24V truck/bus auto-scale with hysteresis)
+    const battV = telemetry.batteryVoltage || 0;
+    const battScale = computeBatteryScale(battV, lastBatteryIs12V);
+    lastBatteryIs12V = battScale.is12V;
+    processGauge(
+        'Nybo.ETS2.Gauges.BatteryGauge',
+        battV,
+        battScale.maxV,
+        `v${designVersion}_V_${battScale.maxV}`,
+        () => getGenericGauge(battV, 0, battScale.maxV, battScale.steps, 'BATTERY', 'V', 'battery'),
+        10,
+        5000
+    );
 
     // AdBlue
     const adbluePct = (telemetry.adblueCapacity > 0) ? (telemetry.adblue / telemetry.adblueCapacity) * 100 : 0;
-    processGauge('Nybo.ETS2.Gauges.AdBlueGauge', adbluePct, 100, () =>
-        getGenericGauge(adbluePct, 0, 100, 4, 'ADBLUE', '%', 'adblue'), 10, 5000);
+    processGauge(
+        'Nybo.ETS2.Gauges.AdBlueGauge',
+        adbluePct,
+        100,
+        `v${designVersion}_pct`,
+        () => getGenericGauge(adbluePct, 0, 100, 4, 'ADBLUE', '%', 'adblue'),
+        10,
+        5000
+    );
 
     const pedalsVal = (telemetry.userThrottle || 0) + (telemetry.userBrake || 0) + (telemetry.userClutch || 0);
-    processGauge('Nybo.ETS2.Gauges.PedalMonitor', pedalsVal, 3, () =>
-        getPedalMonitor(telemetry.userThrottle || 0, telemetry.userBrake || 0, telemetry.userClutch || 0), 20, 2000);
+    processGauge(
+        'Nybo.ETS2.Gauges.PedalMonitor',
+        pedalsVal,
+        3,
+        `v${designVersion}_${langCode}`,
+        () => getPedalMonitor(telemetry.userThrottle || 0, telemetry.userBrake || 0, telemetry.userClutch || 0, langCode),
+        20,
+        2000
+    );
 
     return states;
 };

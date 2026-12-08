@@ -1,3 +1,40 @@
+# V5.2.0 - Truck Dash Telemetry, Coaches, 60-FPS WebView Gauges & Touch Portal v4.5+ Upgrade
+
+This major update brings next-generation telemetry support for ETS2 Coaches and ATS Road Trip, silky-smooth 60-FPS WebView instruments for Touch Portal v4.3–v4.5+, interactive dials/sliders, and massive under-the-hood performance and stability improvements — while keeping 100% of your existing Touch Portal pages and button bindings working out of the box.
+
+## 🚀 What's New
+- **ETS2 Coaches & ATS Road Trip Support**: Powered by the new `truckdash-telemetry` game plugin (`bin/scs-sdk-plugin`), the plugin now reads **Coaches (Bus Jobs)** routes across multi-stop legs (current & next stop names, stop types, timetable times, boarding/alighting counts, and live total passengers on board) as well as **ATS Road Trip (Car Jobs)** automatically (`JobType`: `Truck` / `Bus` / `Car`). Existing `scs-telemetry` installations (such as Trucky) remain untouched and work seamlessly side by side.
+- **Real-Time 60-FPS WebView Gauges & Cockpit (`Touch Portal v4.3–v4.5+`)**:
+  - Embedded local gauge dashboard accessible from any Touch Portal WebView tile using the URL shown in `Nybo.ETS2.Setting.WebViewURL` (`?view=cluster` for the full cockpit, or `?view=speed&bg=transparent`, `?view=rpm`, `?view=fuel`, `?view=air`, `?view=water`, `?view=oil`, `?view=oilPressure`, `?view=battery`, `?view=adblue`, `?view=pedals`, `?view=bus`).
+  - Matches the classic PNG instrument look with full outer scale numbers (including the realistic `km/h` speedometer scale and a clean speedometer dial without a red zone), while keeping silky-smooth 60 FPS needle movement and optional speedometer over-limit warnings.
+  - Supports all `designs.json` themes (colors, circular/square shape, grid/carbon patterns, classic/sport needle, `maxValue`, `warningColor`, font scaling), units (`Bar`/`PSI`), and language, plus live URL customization parameters (`&bg=transparent`, `&shape=`, `&pattern=`, `&needle=`, `&scale=`, `&numbers=`, `&label=`, `&unit=`, `&gear=`, `&redzone=`, `&speedlimit=`, `&tol=`, `&cycle=`, `&max=`, `&lang=`) and a built-in **`? Params`** quick-reference button in the cockpit view.
+  - Classic PNG gauges (`Nybo.ETS2.Gauges.*`) remain 100% supported and can be toggled off via settings or the new toggle button if you use only WebView gauges.
+- **Touch Portal v4.5+ Sliders, Dials & Modernized Settings**:
+  - Added 3 hardware dial / slider controls for live adjustment right on your tablet: **Telemetry Refresh Speed**, **WebView Gauge Frame Rate (5–60 FPS)**, and **Gauge Digital Readout Font Scale (50%–200%)**.
+  - Added configurable settings for **SpeedLimit Warning**, **km/h & mph Tolerances**, **SpeedLimit Sign Style (`Auto (EU/US)`, `EU`, `US`)**, and **Pressure Unit (`Bar` / `PSI`)**.
+  - Upgraded boolean plugin settings to native switches, added helpful tooltips across settings, and organized actions into neat subcategories.
+  - Added a one-click **Install / Repair Game Telemetry Plugin** action button directly inside Touch Portal.
+- **New Telemetry States & Events**:
+  - **12 new Coach & Bus States** (`Nybo.ETS2.Bus.*`): Active status, stage counter, current/next stop names & type, planned arrival/departure times, boarding/alighting passengers, live passengers on board (`BoardedActual`), and final destination.
+  - **Over-Limit Alert State & Event**: `Nybo.ETS2.Navigation.IsSpeeding` (`true` / `false`) and global trigger `event_IsSpeeding`.
+  - **Extra Truck, Driver, Job & Event States**: Fuel range & percentage, AdBlue capacity & percentage, oil pressure, differential lock, raw gear, max RPM, wheel count, highest component wear (`TotalWear`), steering input percentage (`InputSteer`), job type (`Truck` / `Bus` / `Car`), delivered revenue/XP/distance, cancelled penalty, ferry/train origin & destination names, active language, active telemetry source, and WebView URL/status.
+
+## 🛠️ Bug Fixes & Improvements
+- **EU / US Speed Limit Signs & Responsive PNG Gauges**: Automatically renders round EU signs in ETS2 and rectangular US `SPEED LIMIT` signs in ATS; classic PNG Speed and RPM needles react much faster to smooth driving changes while still pausing unnecessary redraws when parked.
+- **Smart Auto-Scaling Gauges**: Clean `500`/`1000` RPM scale increments across trucks, buses, and high-revving Road Trip cars, plus automatic 12V / 24V Battery dial scaling and selectable `Bar` / `PSI` pressure units.
+- **Updater Only Triggers on Published Releases**: Switched the built-in update checker to follow published GitHub releases (with optional Pre-Release support) so users are never notified about unfinished development builds.
+- **Reliable Tablet WebView Connectivity**: Improved connection stability for Android and iOS tablets (plus accurate WebView active/error status feedback in Touch Portal states).
+- **Smart Multi-Drive Steam Detection**: The setup wizard and installer button now scan all Steam library folders across every drive (C:, D:, G:, etc.) for both Euro Truck Simulator 2 and American Truck Simulator, including an automatic Administrator prompt if your game folder is write-protected.
+- **Much Lower CPU & Idle Power Usage**: Automatically sleeps at low CPU usage while the game is not running, caches static speed limit graphics, and skips redrawing unchanged gauges.
+- **Full Currency Conversion**: Job income, fines, tollgates, ferries, trains, delivered revenue, and cancelled penalties are now converted accurately from game currency (EUR in ETS2 / USD in ATS) into your chosen display currency (`EUR`, `USD`, `GBP`, etc.).
+- **English / German (`EN` / `DE`) Localization**: Added a setting and fast-switch button to localize weekdays, sleep warnings, status labels, and pedal gauges.
+- **Accuracy & Event Fixes**:
+  - Fixed the **Trailer Attached** and **Cargo Loaded** Touch Portal trigger events so automations fire reliably again.
+  - Fixed the Monday-based weekday calculation (`timeAbs`) and added 12-hour AM/PM ETA formatting when US time format is selected.
+  - Fixed missing Truck license plate, reverse gears, brake temperature (`°F`), trailer lift axle, hazard lights, and H-Shifter splitter/range readings.
+
+---
+
 # V5.1.9 - Stability Update & Mac/Linux Fixes
 
 This update brings important under-the-hood improvements and resolves critical issues for macOS and Linux users.

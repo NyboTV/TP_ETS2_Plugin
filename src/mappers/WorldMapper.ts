@@ -1,4 +1,5 @@
 import { configService } from '../services/ConfigService';
+import { t } from '../utils/i18n';
 
 export const mapWorldStates = (telemetry: any) => {
     const minutes = telemetry.timeAbs;
@@ -6,7 +7,9 @@ export const mapWorldStates = (telemetry: any) => {
 
     if (minutes === undefined || minutes === null) return states;
 
-    const timeFormat = configService.userCfg.Basics.timeFormat.toUpperCase();
+    const basics = configService.userCfg.Basics;
+    const lang = t(basics.language);
+    const timeFormat = basics.timeFormat.toUpperCase();
 
     const day = Math.floor(minutes / (24 * 60)) + 1;
     const hour = Math.floor((minutes % (24 * 60)) / 60);
@@ -27,8 +30,9 @@ export const mapWorldStates = (telemetry: any) => {
     states.push({ id: 'Nybo.ETS2.World.Time', value: `Day ${day}, ${timeHHMM}` });
     states.push({ id: 'Nybo.ETS2.World.TimeHHMM', value: timeHHMM });
 
-    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    const dayOfWeek = days[(day - 1) % 7];
+    // `day` starts at 1 for Monday; `(day - 1) % 7` maps 0 -> Monday .. 6 -> Sunday
+    const dayIndex = ((day - 1) % 7 + 7) % 7;
+    const dayOfWeek = lang.daysFull[dayIndex];
     states.push({ id: 'Nybo.ETS2.World.DayOfWeek', value: dayOfWeek });
 
     const restStopMinutes = telemetry.restStop || 0;
@@ -37,7 +41,8 @@ export const mapWorldStates = (telemetry: any) => {
         const rDay = Math.floor(totalRestMin / (24 * 60)) + 1;
         const rHour = Math.floor((totalRestMin % (24 * 60)) / 60);
         const rMin = Math.floor(totalRestMin % 60);
-        const rDayOfWeek = days[(rDay - 1) % 7].substring(0, 3);
+        const rDayIndex = ((rDay - 1) % 7 + 7) % 7;
+        const rDayOfWeek = lang.daysShort[rDayIndex];
 
         let rTime = '';
         if (timeFormat === 'US') {
@@ -49,7 +54,7 @@ export const mapWorldStates = (telemetry: any) => {
         }
         states.push({ id: 'Nybo.ETS2.World.NextRestStopTime', value: `${rDayOfWeek} ${rTime}` });
     } else {
-        states.push({ id: 'Nybo.ETS2.World.NextRestStopTime', value: 'Now' });
+        states.push({ id: 'Nybo.ETS2.World.NextRestStopTime', value: lang.now });
     }
 
     states.push({ id: 'Nybo.ETS2.World.MapScale', value: (telemetry.scale ?? 0).toString() });

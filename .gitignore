@@ -13,11 +13,12 @@ logs/
 *.log
 .telemetry_data
 
-# AI Agent / Automation Folders
+# AI Agent / Automation Folders & Dev Notes
 .agent/
 .agents/
 _agent/
 _agents/
+improvements_and_bugs_plan.md
 
 # Misc
 user_reports/

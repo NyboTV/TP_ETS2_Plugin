@@ -6,9 +6,11 @@
     "weight": 0,
     "temp": "Celsius",
     "timeFormat": "EU",
-    "currency": "EUR"
+    "currency": "EUR",
+    "language": "EN"
   },
   "Modules": {
+    "busStates": true,
     "driverStates": true,
     "gameStates": true,
     "gaugeStates": true,

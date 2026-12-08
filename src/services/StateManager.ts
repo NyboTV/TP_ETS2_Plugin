@@ -11,6 +11,8 @@ import { mapJobStates } from '../mappers/JobMapper';
 import { mapGaugeStates } from '../mappers/GaugeMapper';
 import { mapSettingsStates } from '../mappers/SettingsMapper';
 import { mapEventStates } from '../mappers/EventMapper';
+import { mapBusStates } from '../mappers/BusMapper';
+import { webViewService } from './WebViewService';
 
 export class StateManager {
     private cache: Record<string, string> = {};
@@ -28,8 +30,60 @@ export class StateManager {
             this.pushSettings();
         });
 
+        configService.on('configChanged', () => {
+            logger.debug('[StateManager] Plugin config changed, pushing setting updates...');
+            this.pushSettings();
+        });
+
+        webViewService.on('statusChanged', () => {
+            logger.debug('[StateManager] WebView server status changed, pushing setting updates...');
+            this.pushSettings();
+        });
+
+        touchPortalService.onConnected(() => {
+            logger.debug('[StateManager] Touch Portal connected, forcing state & settings sync...');
+            this.forcePushAll();
+        });
+
         // Initial push
         this.pushSettings();
+    }
+
+    public forcePushAll() {
+        try {
+            const settingUpdates = mapSettingsStates();
+            for (const s of settingUpdates) {
+                this.cache[s.id] = s.value;
+            }
+            const mergedMap = new Map<string, string>();
+            for (const [id, value] of Object.entries(this.cache)) {
+                mergedMap.set(id, value);
+            }
+            for (const s of settingUpdates) {
+                mergedMap.set(s.id, s.value);
+            }
+            const allUpdates = Array.from(mergedMap.entries()).map(([id, value]) => ({ id, value }));
+            touchPortalService.updateStates(allUpdates);
+        } catch (error) {
+            logger.error(`[StateManager] Error in forcePushAll: ${error}`);
+        }
+    }
+
+    public handleDisconnect() {
+        const disconnectUpdates = changedUpdatesOnly(
+            [
+                { id: 'Nybo.ETS2.Game.ConnectedStatus', value: 'false' },
+                { id: 'Nybo.ETS2.Game.IsPaused', value: 'false' },
+                { id: 'Nybo.ETS2.Bus.Active', value: 'false' },
+                ...mapSettingsStates(),
+            ],
+            this.cache
+        );
+
+        if (disconnectUpdates.length > 0) {
+            logger.debug('[StateManager] Simulator disconnected; pushing disconnected status');
+            touchPortalService.updateStates(disconnectUpdates);
+        }
     }
 
     private pushSettings() {
@@ -46,34 +100,32 @@ export class StateManager {
         this.isUpdating = true;
 
         try {
-            // Snapshot only necessary top-level objects to avoid deep recursion
-            // For trucksim-telemetry, we mostly need the current state.
+            // Telemetry snapshot uses flat SDK fields plus a shallow copy of the trailers array
             const snapshot = {
                 ...data,
-                truck: data.truck ? { ...data.truck } : {},
-                trailer: data.trailer ? [...data.trailer] : [],
-                job: data.job ? { ...data.job } : {},
-                navigation: data.navigation ? { ...data.navigation } : {},
+                trailers: Array.isArray(data.trailers) ? [...data.trailers] : [],
             };
 
+            const mods = configService.userCfg.Modules;
             const updates: { id: string, value: string }[] = [];
 
-            // Run mappers in parallel where possible (some are async)
+            // Run enabled mappers in parallel
             const [
-                truck, game, nav, driver, world, trailer, job, events, gauges
+                truck, game, nav, driver, world, trailer, job, events, gauges, bus
             ] = await Promise.all([
-                mapTruckStates(snapshot),
-                mapGameStates(snapshot),
-                mapNavigationStates(snapshot),
-                mapDriverStates(snapshot),
-                mapWorldStates(snapshot),
-                mapTrailerStates(snapshot),
-                mapJobStates(snapshot),
+                mods.truckStates ? mapTruckStates(snapshot) : [],
+                mods.gameStates ? mapGameStates(snapshot) : [],
+                mods.navigationStates ? mapNavigationStates(snapshot) : [],
+                mods.driverStates ? mapDriverStates(snapshot) : [],
+                mods.worldStates ? mapWorldStates(snapshot) : [],
+                mods.trailerStates ? mapTrailerStates(snapshot) : [],
+                mods.jobStates ? mapJobStates(snapshot) : [],
                 mapEventStates(snapshot),
-                mapGaugeStates(snapshot)
+                mods.gaugeStates ? mapGaugeStates(snapshot) : [],
+                mods.busStates ? mapBusStates(snapshot) : []
             ]);
 
-            updates.push(...truck, ...game, ...nav, ...driver, ...world, ...trailer, ...job, ...events, ...gauges, ...mapSettingsStates());
+            updates.push(...truck, ...game, ...nav, ...driver, ...world, ...trailer, ...job, ...events, ...gauges, ...bus, ...mapSettingsStates());
 
             // Diff against cache
             const changedUpdates: { id: string, value: string }[] = changedUpdatesOnly(updates, this.cache);

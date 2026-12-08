@@ -1,6 +1,6 @@
 {
-  "api": 7,
-  "version": 5,
+  "api": 12,
+  "version": 50200,
   "name": "TP ETS2 Plugin",
   "id": "TP_ETS2_Plugin",
   "plugin_start_cmd_windows": "\"%TP_PLUGIN_FOLDER%ETS2_Dashboard\\ETS2_Dashboard.exe\"",
@@ -17,44 +17,188 @@
       "default": "50",
       "type": "number",
       "minValue": 10,
-      "maxValue": 1000
+      "maxValue": 1000,
+      "tooltip": {
+        "title": "Telemetry Refresh Interval (ms)",
+        "body": "How often telemetry states are pushed to Touch Portal while driving (lower = faster updates, default 50ms)."
+      }
     },
     {
       "name": "Currency",
       "default": "EUR",
       "type": "text",
-      "maxLength": 3
+      "maxLength": 3,
+      "tooltip": {
+        "title": "Display Currency",
+        "body": "Three-letter ISO currency code (e.g. EUR, USD, GBP, CHF, PLN) used to convert job income, fines, and tolls."
+      }
     },
     {
       "name": "TruckersMP_Server",
       "default": "1",
-      "type": "text"
+      "type": "text",
+      "tooltip": {
+        "title": "TruckersMP Server ID",
+        "body": "Numeric TruckersMP server ID to monitor for online player counts and queues."
+      }
     },
     {
       "name": "AutoUpdate",
       "default": "True",
-      "type": "text"
+      "type": "switch",
+      "tooltip": {
+        "title": "Automatic Update Check",
+        "body": "Automatically check GitHub for new ETS2 Dashboard plugin releases on startup."
+      }
     },
     {
       "name": "PreRelease",
       "default": "False",
-      "type": "text"
+      "type": "switch",
+      "tooltip": {
+        "title": "Include Pre-Releases",
+        "body": "Also check beta / pre-release builds when looking for updates."
+      }
     },
     {
       "name": "OfflineMode",
       "default": "False",
-      "type": "text"
+      "type": "switch",
+      "tooltip": {
+        "title": "Offline Mode",
+        "body": "Disable online TruckersMP status requests and currency rate updates."
+      }
     },
     {
       "name": "Preview Download (Direct .tpz2 file)",
       "default": "https://github.com/NyboTV/TP_ETS2_Plugin/blob/master/Pages/official/gargamosch/ats-ets2/ATS-ETS2.tpz2",
-      "type": "text"
+      "type": "text",
+      "tooltip": {
+        "title": "Starter Pages URL",
+        "body": "Direct URL to the Touch Portal starter pages package (.tpz2) offered during first setup."
+      }
+    },
+    {
+      "name": "Language",
+      "default": "EN",
+      "type": "choice",
+      "choices": [
+        "EN",
+        "DE"
+      ],
+      "tooltip": {
+        "title": "Plugin Language",
+        "body": "Controls localized states such as weekdays, sleep status, and gauge labels (English or German)."
+      }
+    },
+    {
+      "name": "WebView_Gauges",
+      "default": "True",
+      "type": "switch",
+      "tooltip": {
+        "title": "Real-Time WebView Gauge Server",
+        "body": "Enables the embedded local WebView & 60 FPS WebSocket server for smooth Touch Portal WebView dials and cockpit views."
+      }
+    },
+    {
+      "name": "WebView_Port",
+      "default": "39520",
+      "type": "number",
+      "minValue": 1024,
+      "maxValue": 65535,
+      "tooltip": {
+        "title": "WebView Server Port",
+        "body": "TCP port used by the embedded WebView server (default 39520). Change only if another service uses this port."
+      }
+    },
+    {
+      "name": "PNG_Gauges",
+      "default": "True",
+      "type": "switch",
+      "tooltip": {
+        "title": "Legacy PNG Gauge Rendering",
+        "body": "Keep classic Base64 PNG gauges active. Turn off if you use only WebView gauges to save CPU and Wi-Fi bandwidth."
+      }
+    },
+    {
+      "name": "SpeedLimit_Warning",
+      "default": "Red Number",
+      "type": "choice",
+      "choices": [
+        "Off",
+        "Red Number",
+        "Icon + Red Number",
+        "Sign + Red Number"
+      ],
+      "tooltip": {
+        "title": "Speedometer Over-Limit Warning",
+        "body": "Shows a warning in both PNG and WebView speedometers when exceeding the active speed limit by the configured tolerance."
+      }
+    },
+    {
+      "name": "SpeedLimit_Tolerance_KMH",
+      "default": "5",
+      "type": "number",
+      "minValue": 0,
+      "maxValue": 50,
+      "tooltip": {
+        "title": "Speed Limit Tolerance (km/h)",
+        "body": "Triggers over-limit warnings when speed reaches SpeedLimit + tolerance in km/h mode (default 5 km/h)."
+      }
+    },
+    {
+      "name": "SpeedLimit_Tolerance_MPH",
+      "default": "4",
+      "type": "number",
+      "minValue": 0,
+      "maxValue": 30,
+      "tooltip": {
+        "title": "Speed Limit Tolerance (mph)",
+        "body": "Triggers over-limit warnings when speed reaches SpeedLimit + tolerance in Miles/mph mode (default 4 mph)."
+      }
+    },
+    {
+      "name": "SpeedLimit_Sign_Style",
+      "default": "Auto (EU/US)",
+      "type": "choice",
+      "choices": [
+        "Auto (EU/US)",
+        "EU",
+        "US"
+      ],
+      "tooltip": {
+        "title": "Speed Limit Sign Style",
+        "body": "Switches between round EU signs and rectangular US SPEED LIMIT signs automatically per game (ETS2/ATS) or manually."
+      }
+    },
+    {
+      "name": "Pressure_Unit",
+      "default": "Bar",
+      "type": "choice",
+      "choices": [
+        "Bar",
+        "PSI"
+      ],
+      "tooltip": {
+        "title": "Gauge Pressure Unit",
+        "body": "Unit shown on Air Pressure and Oil Pressure gauges (Bar or PSI)."
+      }
     }
   ],
   "categories": [
     {
       "id": "Game_Events",
       "name": "ETS2 Dashboard",
+      "subCategories": [
+        {
+          "id": "ETS2.SubCat.Settings",
+          "name": "Unit & Plugin Controls"
+        },
+        {
+          "id": "ETS2.SubCat.Dials",
+          "name": "Sliders & Dials"
+        }
+      ],
       "actions": [
         {
           "id": "setting_speed",
@@ -62,7 +206,8 @@
           "name": "Fast Switch Speed Unit",
           "type": "communicate",
           "tryInline": "true",
-          "format": "Unit: Fast Switch your Speed Unit"
+          "format": "Unit: Fast Switch your Speed Unit",
+          "subCategoryId": "ETS2.SubCat.Settings"
         },
         {
           "id": "setting_fluid",
@@ -70,7 +215,8 @@
           "name": "Fast Switch Fluid Unit",
           "type": "communicate",
           "tryInline": "true",
-          "format": "Fluid Unit: Fast Switch your Fluid Unit"
+          "format": "Fluid Unit: Fast Switch your Fluid Unit",
+          "subCategoryId": "ETS2.SubCat.Settings"
         },
         {
           "id": "setting_fluidCon",
@@ -78,7 +224,8 @@
           "name": "Fast Switch Fluid Consumption Unit",
           "type": "communicate",
           "tryInline": "true",
-          "format": "Fluid Unit: Fast Switch your Fluid Consumption Unit"
+          "format": "Fluid Unit: Fast Switch your Fluid Consumption Unit",
+          "subCategoryId": "ETS2.SubCat.Settings"
         },
         {
           "id": "setting_weight",
@@ -86,7 +233,8 @@
           "name": "Fast Switch Weight Unit",
           "type": "communicate",
           "tryInline": "true",
-          "format": "Weight: Fast Switch your Weight"
+          "format": "Weight: Fast Switch your Weight",
+          "subCategoryId": "ETS2.SubCat.Settings"
         },
         {
           "id": "setting_temp",
@@ -94,7 +242,8 @@
           "name": "Fast Switch Temp Unit",
           "type": "communicate",
           "tryInline": "true",
-          "format": "Temp: Fast Switch your Temp"
+          "format": "Temp: Fast Switch your Temp",
+          "subCategoryId": "ETS2.SubCat.Settings"
         },
         {
           "id": "setting_time",
@@ -102,7 +251,79 @@
           "name": "Fast Switch Time Format",
           "type": "communicate",
           "tryInline": "true",
-          "format": "Time: Fast Switch your Time Format"
+          "format": "Time: Fast Switch your Time Format",
+          "subCategoryId": "ETS2.SubCat.Settings"
+        },
+        {
+          "id": "setting_language",
+          "prefix": "Language:",
+          "name": "Fast Switch Language (EN/DE)",
+          "type": "communicate",
+          "tryInline": "true",
+          "format": "Language: Fast Switch between EN and DE",
+          "subCategoryId": "ETS2.SubCat.Settings"
+        },
+        {
+          "id": "setting_png_gauges",
+          "prefix": "PNG Gauges:",
+          "name": "Toggle Legacy PNG Gauges",
+          "type": "communicate",
+          "tryInline": "true",
+          "format": "PNG Gauges: Toggle Legacy Base64 Rendering On/Off",
+          "subCategoryId": "ETS2.SubCat.Settings"
+        },
+        {
+          "id": "setting_webview",
+          "prefix": "WebView Server:",
+          "name": "Toggle Real-Time WebView Server",
+          "type": "communicate",
+          "tryInline": "true",
+          "format": "WebView: Toggle Real-Time Gauge Server On/Off",
+          "subCategoryId": "ETS2.SubCat.Settings"
+        },
+        {
+          "id": "action_install_telemetry",
+          "prefix": "Setup:",
+          "name": "Install / Repair Game Telemetry Plugin",
+          "type": "communicate",
+          "tryInline": "true",
+          "format": "Setup: Install or Repair ETS2/ATS Telemetry Plugin DLL",
+          "subCategoryId": "ETS2.SubCat.Settings"
+        }
+      ],
+      "connectors": [
+        {
+          "id": "conn_refresh_rate",
+          "name": "Telemetry Refresh Speed",
+          "format": "Adjust Telemetry Polling Speed (Eco <-> Ultra)",
+          "subCategoryId": "ETS2.SubCat.Dials",
+          "supportedTypes": [
+            "slider",
+            "dial"
+          ],
+          "data": []
+        },
+        {
+          "id": "conn_webview_fps",
+          "name": "WebView Gauge Frame Rate (5-60 FPS)",
+          "format": "Adjust Real-Time WebView Gauge FPS",
+          "subCategoryId": "ETS2.SubCat.Dials",
+          "supportedTypes": [
+            "slider",
+            "dial"
+          ],
+          "data": []
+        },
+        {
+          "id": "conn_gauge_scale",
+          "name": "Gauge Digital Readout Font Scale",
+          "format": "Adjust Gauge Digital Number Scale (50% - 200%)",
+          "subCategoryId": "ETS2.SubCat.Dials",
+          "supportedTypes": [
+            "slider",
+            "dial"
+          ],
+          "data": []
         }
       ],
       "events": [
@@ -297,7 +518,7 @@
             "true",
             "false"
           ],
-          "valueStateId": "Nybo.ETS2.Truck.TrailerAttached"
+          "valueStateId": "Nybo.ETS2.Trailer.TrailerAttached"
         },
         {
           "id": "event_CargoLoaded",
@@ -309,7 +530,19 @@
             "true",
             "false"
           ],
-          "valueStateId": "Nybo.ETS2.Truck.CargoLoaded"
+          "valueStateId": "Nybo.ETS2.Job.CargoLoaded"
+        },
+        {
+          "id": "event_IsSpeeding",
+          "name": "Speeding Status",
+          "format": "If Speeding is $val then",
+          "type": "communicate",
+          "valueType": "choice",
+          "valueChoices": [
+            "true",
+            "false"
+          ],
+          "valueStateId": "Nybo.ETS2.Navigation.IsSpeeding"
         }
       ],
       "states": []
@@ -385,6 +618,42 @@
           "type": "text",
           "desc": "ETS2:Setting Auto Update",
           "default": "true"
+        },
+        {
+          "id": "Nybo.ETS2.Setting.Language",
+          "type": "text",
+          "desc": "ETS2:Setting Language (EN/DE)",
+          "default": "EN"
+        },
+        {
+          "id": "Nybo.ETS2.Setting.WebViewEnabled",
+          "type": "text",
+          "desc": "ETS2:Setting WebView Enabled",
+          "default": "true"
+        },
+        {
+          "id": "Nybo.ETS2.Setting.WebViewPort",
+          "type": "text",
+          "desc": "ETS2:Setting WebView Port",
+          "default": "39520"
+        },
+        {
+          "id": "Nybo.ETS2.Setting.WebViewURL",
+          "type": "text",
+          "desc": "ETS2:Setting WebView Base URL",
+          "default": "-"
+        },
+        {
+          "id": "Nybo.ETS2.Setting.PNGGauges",
+          "type": "text",
+          "desc": "ETS2:Setting Legacy PNG Gauges Enabled",
+          "default": "true"
+        },
+        {
+          "id": "Nybo.ETS2.Setting.TelemetrySource",
+          "type": "text",
+          "desc": "ETS2:Active Telemetry Source",
+          "default": "Disconnected"
         }
       ]
     },
@@ -541,6 +810,12 @@
           "type": "text",
           "desc": "ETS2:Input Clutch (%)",
           "default": "-"
+        },
+        {
+          "id": "Nybo.ETS2.Driver.InputSteer",
+          "type": "text",
+          "desc": "ETS2:Input Steering (%)",
+          "default": "0%"
         }
       ]
     },
@@ -1037,6 +1312,66 @@
           "type": "text",
           "desc": "ETS2:Battery Voltage Factor",
           "default": "-"
+        },
+        {
+          "id": "Nybo.ETS2.Truck.FuelRange",
+          "type": "text",
+          "desc": "ETS2:Truck Estimated Fuel Range",
+          "default": "0"
+        },
+        {
+          "id": "Nybo.ETS2.Truck.FuelPercent",
+          "type": "text",
+          "desc": "ETS2:Truck Fuel Percentage",
+          "default": "0%"
+        },
+        {
+          "id": "Nybo.ETS2.Truck.AdBlueCapacity",
+          "type": "text",
+          "desc": "ETS2:Truck AdBlue Capacity",
+          "default": "0"
+        },
+        {
+          "id": "Nybo.ETS2.Truck.AdBluePercent",
+          "type": "text",
+          "desc": "ETS2:Truck AdBlue Percentage",
+          "default": "0%"
+        },
+        {
+          "id": "Nybo.ETS2.Truck.OilPressure",
+          "type": "text",
+          "desc": "ETS2:Truck Oil Pressure (PSI)",
+          "default": "0"
+        },
+        {
+          "id": "Nybo.ETS2.Truck.DifferentialLockOn",
+          "type": "text",
+          "desc": "ETS2:Differential Lock Status",
+          "default": "false"
+        },
+        {
+          "id": "Nybo.ETS2.Truck.GearRaw",
+          "type": "text",
+          "desc": "ETS2:Truck Raw Gear Number",
+          "default": "0"
+        },
+        {
+          "id": "Nybo.ETS2.Truck.EngineMaxRPM",
+          "type": "text",
+          "desc": "ETS2:Truck Engine Max RPM",
+          "default": "0"
+        },
+        {
+          "id": "Nybo.ETS2.Truck.WheelCount",
+          "type": "text",
+          "desc": "ETS2:Truck Wheel Count",
+          "default": "0"
+        },
+        {
+          "id": "Nybo.ETS2.Truck.TotalWear",
+          "type": "text",
+          "desc": "ETS2:Truck Highest Component Wear (%)",
+          "default": "0%"
         }
       ]
     },
@@ -1371,6 +1706,36 @@
           "type": "text",
           "desc": "ETS2:Job Destination Company ID",
           "default": "-"
+        },
+        {
+          "id": "Nybo.ETS2.Job.JobType",
+          "type": "text",
+          "desc": "ETS2:Job Type (Truck/Bus/Car)",
+          "default": "-"
+        },
+        {
+          "id": "Nybo.ETS2.Job.DeliveredRevenue",
+          "type": "text",
+          "desc": "ETS2:Last Delivered Job Revenue",
+          "default": "0"
+        },
+        {
+          "id": "Nybo.ETS2.Job.DeliveredXP",
+          "type": "text",
+          "desc": "ETS2:Last Delivered Job Earned XP",
+          "default": "0"
+        },
+        {
+          "id": "Nybo.ETS2.Job.DeliveredDistance",
+          "type": "text",
+          "desc": "ETS2:Last Delivered Job Distance",
+          "default": "0"
+        },
+        {
+          "id": "Nybo.ETS2.Job.CancelledPenalty",
+          "type": "text",
+          "desc": "ETS2:Last Cancelled Job Penalty",
+          "default": "0"
         }
       ]
     },
@@ -1415,6 +1780,16 @@
           "type": "text",
           "desc": "ETS2:Navigation Progress (%)",
           "default": "0%"
+        },
+        {
+          "id": "Nybo.ETS2.Navigation.IsSpeeding",
+          "type": "choice",
+          "desc": "ETS2:Speed Limit Exceeded (Speeding)",
+          "default": "false",
+          "valueChoices": [
+            "true",
+            "false"
+          ]
         }
       ]
     },
@@ -1485,6 +1860,110 @@
           "type": "text",
           "desc": "ETS2:Last Train Paid",
           "default": "0"
+        },
+        {
+          "id": "Nybo.ETS2.Event.FerrySource",
+          "type": "text",
+          "desc": "ETS2:Last Ferry Departure Port",
+          "default": "-"
+        },
+        {
+          "id": "Nybo.ETS2.Event.FerryTarget",
+          "type": "text",
+          "desc": "ETS2:Last Ferry Arrival Port",
+          "default": "-"
+        },
+        {
+          "id": "Nybo.ETS2.Event.TrainSource",
+          "type": "text",
+          "desc": "ETS2:Last Train Departure Station",
+          "default": "-"
+        },
+        {
+          "id": "Nybo.ETS2.Event.TrainTarget",
+          "type": "text",
+          "desc": "ETS2:Last Train Arrival Station",
+          "default": "-"
+        }
+      ]
+    },
+    {
+      "id": "Coach_Bus_States",
+      "name": "Coach & Bus States",
+      "events": [],
+      "actions": [],
+      "states": [
+        {
+          "id": "Nybo.ETS2.Bus.Active",
+          "type": "text",
+          "desc": "ETS2:Coach Bus Route Active",
+          "default": "false"
+        },
+        {
+          "id": "Nybo.ETS2.Bus.StageCount",
+          "type": "text",
+          "desc": "ETS2:Coach Total Route Stages",
+          "default": "0"
+        },
+        {
+          "id": "Nybo.ETS2.Bus.CurrentStage",
+          "type": "text",
+          "desc": "ETS2:Coach Current Stage Number",
+          "default": "0"
+        },
+        {
+          "id": "Nybo.ETS2.Bus.CurrentStopName",
+          "type": "text",
+          "desc": "ETS2:Coach Current/Origin Stop Name",
+          "default": "-"
+        },
+        {
+          "id": "Nybo.ETS2.Bus.NextStopName",
+          "type": "text",
+          "desc": "ETS2:Coach Next Stop Name",
+          "default": "-"
+        },
+        {
+          "id": "Nybo.ETS2.Bus.NextStopType",
+          "type": "text",
+          "desc": "ETS2:Coach Next Stop Type",
+          "default": "-"
+        },
+        {
+          "id": "Nybo.ETS2.Bus.PlannedArrival",
+          "type": "text",
+          "desc": "ETS2:Coach Planned Arrival Time",
+          "default": "-"
+        },
+        {
+          "id": "Nybo.ETS2.Bus.PlannedDeparture",
+          "type": "text",
+          "desc": "ETS2:Coach Planned Departure Time",
+          "default": "-"
+        },
+        {
+          "id": "Nybo.ETS2.Bus.PassengersBoarding",
+          "type": "text",
+          "desc": "ETS2:Coach Passengers Boarding Next Stop",
+          "default": "0"
+        },
+        {
+          "id": "Nybo.ETS2.Bus.PassengersAlighting",
+          "type": "text",
+          "desc": "ETS2:Coach Passengers Alighting Next Stop",
+          "default": "0"
+        },
+        {
+          "id": "Nybo.ETS2.Bus.BoardedActual",
+          "type": "text",
+          "desc": "ETS2:Coach Actual Boarded Passengers",
+          "default": "0"
+        },
+        {
+          "id": "Nybo.ETS2.Bus.FinalDestination",
+          "type": "text",
+          "desc": "ETS2:Coach Final Route Destination",
+          "default": "-"
         }
       ]
     }

@@ -5,12 +5,27 @@ import { touchPortalService } from './TouchPortalService';
 
 class TruckersMPService {
     private intervalId: NodeJS.Timeout | null = null;
+    private listenersBound: boolean = false;
 
     public start() {
         if (this.intervalId) return;
 
-        // Poll every minute? V1 was refreshInterval * 200.
-        // Let's settle on 60s for external API.
+        if (!this.listenersBound) {
+            this.listenersBound = true;
+            configService.on('configChanged', ({ key }) => {
+                if (key === 'TruckersMPServer' || key === 'OfflineMode') {
+                    logger.debug(`[TruckersMPService] Config '${key}' changed; refreshing server stats.`);
+                    this.poll();
+                }
+            });
+            configService.on('userConfigChanged', ({ section }) => {
+                if (section === 'truckersmpStates') {
+                    logger.debug('[TruckersMPService] Module toggle changed; refreshing server stats.');
+                    this.poll();
+                }
+            });
+        }
+
         this.intervalId = setInterval(() => this.poll(), 60000);
         this.poll(); // initial
     }
@@ -23,18 +38,27 @@ class TruckersMPService {
     }
 
     private async poll() {
+        if (configService.cfg.OfflineMode || !configService.userCfg.truckersmpStates) {
+            logger.debug('[TruckersMPService] Skipping poll (OfflineMode active or TruckersMP module disabled).');
+            touchPortalService.updateStates([
+                { id: 'Nybo.ETS2.TruckersMP.APIOnline', value: 'false' },
+            ]);
+            return;
+        }
+
         try {
-            // Check if enabled? V1 logic checked usercfg modules.truckersmpStates
-            // Assuming enabled for proper migration.
+            const serverId = Number(configService.cfg.TruckersMPServer ?? 1);
 
-            const serverId = configService.cfg.TruckersMPServer || 0;
-
-            const response = await axios.get('https://api.truckersmp.com/v2/servers');
+            const response = await axios.get('https://api.truckersmp.com/v2/servers', { timeout: 10000 });
             const data = response.data;
 
-            if (data && data.response) {
+            if (data && Array.isArray(data.response) && data.response.length > 0) {
                 const servers = data.response;
-                const server = servers[serverId];
+                // Prefer matching by TruckersMP server ID; fall back cleanly for legacy 0-based index settings
+                const server =
+                    servers.find((s: any) => Number(s.id) === serverId) ||
+                    servers[serverId] ||
+                    servers[0];
 
                 const updates = [
                     { id: 'Nybo.ETS2.TruckersMP.Servers', value: servers.length.toString() },

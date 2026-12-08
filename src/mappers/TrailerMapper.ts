@@ -81,10 +81,11 @@ export const mapTrailerStates = (telemetry: any) => {
     if (mainTrailer && mainTrailer.attached) {
         states.push({ id: 'Nybo.ETS2.Trailer.BrakeTemperature', value: `${Math.round(mainTrailer.brakeTemperature || 0)} °C` });
 
-        // Fix: Use truck.trailerLiftAxle / truck.trailerLiftAxleIndicator as these are the correct properties for the active trailer
-        const truck = telemetry.truck || {};
-        states.push({ id: 'Nybo.ETS2.Trailer.LiftAxleOn', value: (truck.trailerLiftAxle ?? false).toString() });
-        states.push({ id: 'Nybo.ETS2.Trailer.LiftAxleIndicatorOn', value: (truck.trailerLiftAxleIndicator ?? false).toString() });
+        // Support both flat SDK properties and legacy nested structure
+        const liftAxleOn = telemetry.trailerLiftAxle ?? telemetry.truck?.trailerLiftAxle ?? false;
+        const liftAxleIndicatorOn = telemetry.trailerLiftAxleIndicator ?? telemetry.truck?.trailerLiftAxleIndicator ?? false;
+        states.push({ id: 'Nybo.ETS2.Trailer.LiftAxleOn', value: Boolean(liftAxleOn).toString() });
+        states.push({ id: 'Nybo.ETS2.Trailer.LiftAxleIndicatorOn', value: Boolean(liftAxleIndicatorOn).toString() });
     } else {
         states.push({ id: 'Nybo.ETS2.Trailer.BrakeTemperature', value: '0 °C' });
         states.push({ id: 'Nybo.ETS2.Trailer.LiftAxleOn', value: 'false' });

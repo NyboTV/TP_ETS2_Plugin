@@ -9,33 +9,33 @@ import fs from 'fs-extra';
 
 import { updateService } from './services/UpdateService';
 import { setupService } from './services/SetupService';
+import { webViewService } from './services/WebViewService';
+import {
+    CONFIG_DIR,
+    LEGACY_DOWNLOADS_BACKUP_DIR,
+    UPDATE_BACKUP_DIR,
+    getPackageVersion,
+} from './utils/paths';
 
 const main = async () => {
     try {
-        // In pkg, bundled assets are relative to __dirname (dist/...)
-        const pkgPath = path.join(__dirname, '..', 'package.json');
-        let version = 'unknown';
-        if (fs.existsSync(pkgPath)) {
-            const pkg = fs.readJSONSync(pkgPath);
-            version = pkg.version || 'unknown';
-        }
+        const version = getPackageVersion();
         logger.info(`Starting TP_ETS2_Plugin (version ${version})...`);
         logger.debug(`[MAIN] Initializing with process.argv: ${JSON.stringify(process.argv)}`);
 
-        // Load Configs
-        // Check for Config Backup (Restore after update)
-        const downloadDir = path.join(process.env.USERPROFILE || '', 'Downloads');
-        const backupPath = path.join(downloadDir, 'ETS2_Dashboard-Backup');
-        const configDir = path.join(process.cwd(), 'config');
-
-        if (await fs.pathExists(backupPath)) {
-            logger.info("[MAIN] Found Old Config Backup... Loading Backup...");
-            try {
-                await fs.copy(backupPath, configDir);
-                await fs.remove(backupPath);
-                logger.info("[MAIN] Config Backup Restored & Deleted.");
-            } catch (e) {
-                logger.error(`[MAIN] Failed to restore backup: ${e}`);
+        // Load Configs — check UpdateService backup first, then legacy Downloads backup
+        for (const backupCandidate of [UPDATE_BACKUP_DIR, LEGACY_DOWNLOADS_BACKUP_DIR]) {
+            if (await fs.pathExists(backupCandidate)) {
+                logger.info(`[MAIN] Found Config Backup at ${backupCandidate}... Restoring...`);
+                try {
+                    await fs.ensureDir(CONFIG_DIR);
+                    await fs.copy(backupCandidate, CONFIG_DIR, { overwrite: true });
+                    await fs.remove(backupCandidate);
+                    logger.info('[MAIN] Config Backup Restored & Cleaned Up.');
+                    break;
+                } catch (e) {
+                    logger.error(`[MAIN] Failed to restore backup from ${backupCandidate}: ${e}`);
+                }
             }
         }
 
@@ -52,6 +52,15 @@ const main = async () => {
 
         // Check for Updates
         updateService.checkForUpdates(); // Async, don't await to not block startup
+
+        // Start embedded real-time WebView server before StateManager so initial states reflect real status
+        telemetryService.setWebViewHook((data) => webViewService.broadcastTelemetry(data));
+        telemetryService.setHasWebViewClientsHook(() => webViewService.hasClients());
+        if (configService.cfg.webviewEnabled ?? true) {
+            await webViewService.start();
+        } else {
+            logger.info('[MAIN] WebView server disabled in config.');
+        }
 
         // Start StateManager (listeners)
         stateManager.start();
@@ -76,12 +85,16 @@ const main = async () => {
         logger.info('Plugin initialization complete.');
 
         // Handle graceful shutdown
-        process.on('SIGINT', () => {
-            logger.info('Shutting down...');
+        const shutdown = (signal: string) => {
+            logger.info(`Shutting down (${signal})...`);
             telemetryService.stop();
             truckersMPService.stop();
+            webViewService.stop().catch(() => undefined);
             process.exit(0);
-        });
+        };
+
+        process.on('SIGINT', () => shutdown('SIGINT'));
+        process.on('SIGTERM', () => shutdown('SIGTERM'));
 
     } catch (error) {
         logger.error(`Fatal error in main: ${error}`);

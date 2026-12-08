@@ -2,8 +2,8 @@ import winston from 'winston';
 import 'winston-daily-rotate-file';
 import path from 'path';
 import fs from 'fs-extra';
+import { LOG_DIR } from '../utils/paths';
 
-const LOG_DIR = path.join(process.cwd(), 'logs');
 fs.ensureDirSync(LOG_DIR);
 
 // Custom format for file logging (no colors)

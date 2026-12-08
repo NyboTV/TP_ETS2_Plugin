@@ -5,6 +5,9 @@
   "OfflineMode": false,
   "firstInstall": false,
   "debug": false,
-  "version": "5.1.9",
+  "version": "5.2.0",
+  "webviewEnabled": true,
+  "webviewPort": 39520,
+  "webviewFps": 30,
   "previewPage": "https://github.com/NyboTV/TP_ETS2_Plugin/blob/master/Pages/official/gargamosch/ats-ets2/ATS-ETS2.tpz2"
 }

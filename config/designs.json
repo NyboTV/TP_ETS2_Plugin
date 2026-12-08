@@ -8,6 +8,7 @@
     "unitColor": "#888",
     "needleColor": "#ff3333",
     "redZoneColor": "#cc0000",
+    "warningColor": "#ef4444",
     "fontFamily": "Arial",
     "shape": "circle",
     "backgroundPattern": "none",

@@ -1,0 +1,1347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>ETS2 / ATS Real-Time Dashboard Gauges</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --card-bg: #121722;
+    --border: #222a38;
+    --text: #e6edf5;
+    --muted: #8b98ad;
+    --accent: #3b82f6;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    user-select: none;
+  }
+  body.transparent-mode, body.transparent-mode .single-wrap {
+    background: transparent !important;
+  }
+  .single-wrap {
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+  canvas.full-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .cluster-shell {
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 44px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--danger);
+    box-shadow: 0 0 8px var(--danger);
+  }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .dot.paused { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+  .lamps {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .lamp {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 7px;
+    border-radius: 6px;
+    background: #1a2130;
+    color: #556175;
+    border: 1px solid #263044;
+    letter-spacing: 0.4px;
+  }
+  .lamp.on-green { color: #dcfce7; background: #14532d; border-color: #22c55e; }
+  .lamp.on-blue { color: #dbeafe; background: #1e3a8a; border-color: #3b82f6; }
+  .lamp.on-amber { color: #fef3c7; background: #78350f; border-color: #f59e0b; }
+  .lamp.on-red { color: #fee2e2; background: #7f1d1d; border-color: #ef4444; }
+  .urlbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+  }
+  select, button {
+    background: #1a2130;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  button.primary {
+    background: #1d4ed8;
+    border-color: #2563eb;
+  }
+  .grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    min-height: 0;
+  }
+  .tile {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    position: relative;
+    overflow: hidden;
+  }
+  .tile canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .bus-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 100%;
+    width: 100%;
+    padding: 12px 14px;
+    background: radial-gradient(circle at top right, #182338, #101520);
+  }
+  .bus-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    text-transform: uppercase;
+    color: var(--muted);
+    letter-spacing: 0.6px;
+  }
+  .bus-next {
+    font-size: 18px;
+    font-weight: 700;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bus-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #cbd5e1;
+  }
+  .speed-limit-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: #fff;
+    color: #111;
+    border: 4px solid #dc2626;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 12px;
+  }
+  .speed-limit-badge.us-sign {
+    width: 40px;
+    height: 34px;
+    border-radius: 5px;
+    border: 2px solid #111;
+    flex-direction: column;
+    font-size: 11px;
+    line-height: 1;
+  }
+  @media (max-width: 900px) {
+    .grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(5, minmax(0, 1fr));
+    }
+  }
+  .help-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(6, 9, 15, 0.82);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 99;
+  }
+  .help-backdrop.open {
+    display: flex;
+  }
+  .help-modal {
+    width: min(760px, 100%);
+    max-height: 90vh;
+    overflow: auto;
+    background: #121722;
+    border: 1px solid #2d3748;
+    border-radius: 12px;
+    padding: 16px 18px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .help-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    border-bottom: 1px solid #222a38;
+    padding-bottom: 8px;
+  }
+  .help-head h3 {
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .help-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0 12px;
+  }
+  .help-table th, .help-table td {
+    text-align: left;
+    padding: 5px 8px;
+    border-bottom: 1px solid #1e2636;
+    vertical-align: top;
+  }
+  .help-table th {
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+  }
+  .help-code {
+    font-family: Consolas, Monaco, monospace;
+    font-size: 12px;
+    background: #0b0e14;
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: #7dd3fc;
+  }
+</style>
+</head>
+<body>
+<div id="root" class="single-wrap"></div>
+<script>
+(function () {
+  const params = new URLSearchParams(window.location.search);
+  const parseBoolParam = (name) => {
+    if (!params.has(name)) return null;
+    const v = String(params.get(name) || '').trim().toLowerCase();
+    if (v === '' || v === '1' || v === 'true' || v === 'yes' || v === 'on') return true;
+    if (v === '0' || v === 'false' || v === 'no' || v === 'off') return false;
+    return null;
+  };
+
+  const initialView = (params.get('view') || 'cluster').trim();
+  const isTransparent = params.get('bg') === 'transparent' || parseBoolParam('transparent') === true;
+  const shapeParam = (params.get('shape') || '').trim().toLowerCase();
+  const shapeOverride = (shapeParam === 'circle' || shapeParam === 'square') ? shapeParam : null;
+  const patternParam = (params.get('pattern') || '').trim().toLowerCase();
+  const patternOverride = (patternParam === 'none' || patternParam === 'grid' || patternParam === 'carbon') ? patternParam : null;
+  const needleParam = (params.get('needle') || '').trim().toLowerCase();
+  const needleOverride = (needleParam === 'classic' || needleParam === 'sport') ? needleParam : null;
+  const redzoneOverride = parseBoolParam('redzone');
+  const numbersOverride = parseBoolParam('numbers');
+  const scaleOverride = parseBoolParam('scale');
+  const labelOverride = parseBoolParam('label');
+  const unitOverride = parseBoolParam('unit');
+  const gearOverride = parseBoolParam('gear');
+  const rawMaxParam = Number(params.get('max'));
+  const customMax = Number.isFinite(rawMaxParam) && rawMaxParam > 0 ? rawMaxParam : null;
+  const langParam = (params.get('lang') || '').trim().toUpperCase();
+  const langOverride = (langParam === 'DE' || langParam === 'EN') ? langParam : null;
+
+  const speedlimitMap = { off: 'Off', red: 'Red Number', icon: 'Icon + Red Number', sign: 'Sign + Red Number' };
+  const slParam = (params.get('speedlimit') || '').trim().toLowerCase();
+  const speedlimitOverride = speedlimitMap[slParam] || null;
+  const rawTolParam = params.has('tol') ? Number(params.get('tol')) : NaN;
+  const tolOverride = Number.isFinite(rawTolParam) && rawTolParam >= 0 ? rawTolParam : null;
+
+  const GAUGE_TYPES = ['speed', 'rpm', 'fuel', 'air', 'water', 'oil', 'oilPressure', 'battery', 'adblue', 'pedals'];
+  const CYCLE_VALID = GAUGE_TYPES.concat(['bus']);
+  const DEFAULT_CYCLE = ['speed', 'rpm', 'fuel', 'air', 'water', 'bus'];
+  let activeView = initialView;
+  let cycleList = [];
+  if (params.has('cycle') && activeView !== 'cluster') {
+    const rawCycle = String(params.get('cycle') || '').trim().toLowerCase();
+    if (rawCycle === '' || rawCycle === '1' || rawCycle === 'true') {
+      cycleList = DEFAULT_CYCLE.slice();
+    } else {
+      const seenCycle = new Set();
+      rawCycle.split(',').forEach((part) => {
+        const clean = part.trim();
+        const match = CYCLE_VALID.find((v) => v.toLowerCase() === clean);
+        if (match && !seenCycle.has(match)) {
+          seenCycle.add(match);
+          cycleList.push(match);
+        }
+      });
+    }
+    if (CYCLE_VALID.includes(activeView) && !cycleList.includes(activeView)) {
+      cycleList.unshift(activeView);
+    }
+    if (cycleList.length < 2) {
+      cycleList = [];
+    }
+  }
+  let cycleIdx = Math.max(0, cycleList.indexOf(activeView));
+
+  if (isTransparent) {
+    document.body.classList.add('transparent-mode');
+  }
+
+  let basics = { unit: 'Kilometer', fluid: 0, temp: 'Celsius', timeFormat: 'EU', language: 'EN' };
+  let designs = {};
+  let pluginOptions = {
+    speedLimitWarning: 'Red Number',
+    speedLimitToleranceKmh: 5,
+    speedLimitToleranceMph: 4,
+    speedLimitSignStyle: 'Auto (EU/US)',
+    pressureUnit: 'Bar'
+  };
+  let serverInfo = { url: window.location.origin, source: 'Disconnected', fps: 30 };
+  let raw = { connected: false, paused: false };
+  let lastBatteryIs12V = false;
+
+  // Smoothed display values for 60/120Hz needle physics
+  const smooth = {
+    speed: 0, rpm: 0, fuel: 0, air: 0, waterTemp: 0, oilTemp: 0,
+    oilPress: 0, battery: 0, adblue: 0, throttle: 0, brake: 0, clutch: 0
+  };
+  let lastFrameTime = performance.now();
+
+  const labelsByLang = {
+    EN: { throttle: 'THROTTLE', brake: 'BRAKE', clutch: 'CLUTCH', coach: 'COACH ROUTE', noBus: 'No active coach route', paxIn: 'In', paxOut: 'Out', onBoard: 'On Board' },
+    DE: { throttle: 'GAS', brake: 'BREMSE', clutch: 'KUPPL.', coach: 'BUS-LINIE', noBus: 'Keine aktive Bus-Linie', paxIn: 'Ein', paxOut: 'Aus', onBoard: 'An Bord' }
+  };
+
+  function getLang() {
+    const code = langOverride || (basics.language || 'EN').toUpperCase();
+    return code === 'DE' ? labelsByLang.DE : labelsByLang.EN;
+  }
+
+  function formatGear(g, shifter) {
+    if (!g) return 'N';
+    if (g < 0) return 'R' + Math.abs(g);
+    return shifter === 'automatic' ? 'D' + g : String(g);
+  }
+
+  function convertFuel(liters) {
+    if (basics.fluid === 1) return liters / 3.78541;
+    if (basics.fluid === 2) return liters / 4.54609;
+    return liters;
+  }
+
+  function fuelUnit() {
+    if (basics.fluid === 1) return 'US Gal';
+    if (basics.fluid === 2) return 'UK Gal';
+    return 'L';
+  }
+
+  function convertTemp(c) {
+    return basics.temp === 'Fahrenheit' ? (c * 9 / 5) + 32 : c;
+  }
+
+  function tempUnit() {
+    return basics.temp === 'Fahrenheit' ? '°F' : '°C';
+  }
+
+  function convertSpeed(mps) {
+    return basics.unit === 'Miles' ? (mps || 0) * 2.236936 : (mps || 0) * 3.6;
+  }
+
+  function speedUnit() {
+    return basics.unit === 'Miles' ? 'mph' : 'km/h';
+  }
+
+  function getDesign(key) {
+    const designKey = key === 'oil' ? 'oilTemp' : key;
+    const fallback = {
+      backgroundColor: '#1a1a1a',
+      borderColor: '#333333',
+      tickColor: '#ffffff',
+      textColor: '#eeeeee',
+      titleColor: '#aaaaaa',
+      unitColor: '#888888',
+      needleColor: '#ff3333',
+      redZoneColor: '#cc0000',
+      warningColor: '#ef4444',
+      maxValue: null,
+      fontFamily: 'Arial, Segoe UI, sans-serif',
+      shape: 'circle',
+      backgroundPattern: 'none',
+      needleShape: 'classic',
+      showNumber: true,
+      showLabel: true,
+      showUnit: true,
+      titleFontScale: 1,
+      unitFontScale: 1,
+      numberFontScale: 1,
+      scaleFontScale: 1,
+      tickWidthMajor: 3,
+      tickWidthMinor: 1,
+      needleWidthScale: 1
+    };
+    const merged = Object.assign({}, fallback, designs && designs[designKey] ? designs[designKey] : {});
+    if (shapeOverride !== null) merged.shape = shapeOverride;
+    if (patternOverride !== null) merged.backgroundPattern = patternOverride;
+    if (needleOverride !== null) merged.needleShape = needleOverride;
+    if (numbersOverride !== null) merged.showNumber = numbersOverride;
+    if (labelOverride !== null) merged.showLabel = labelOverride;
+    if (unitOverride !== null) merged.showUnit = unitOverride;
+    return merged;
+  }
+
+  function formatBusTime(mins) {
+    if (!mins || mins <= 0) return '--:--';
+    const d = Math.floor(mins) % 1440;
+    const h = Math.floor(d / 60);
+    const m = d % 60;
+    if (basics.timeFormat === 'US') {
+      const suf = h >= 12 ? 'PM' : 'AM';
+      return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + ' ' + suf;
+    }
+    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  }
+
+  function setupCanvasSize(canvas) {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(80, Math.round(rect.width * dpr));
+    const h = Math.max(80, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    return { ctx: canvas.getContext('2d'), w: rect.width, h: rect.height, dpr };
+  }
+
+  const patternCache = {};
+  function createBgPattern(ctx, type) {
+    if (!type || type === 'none') return null;
+    if (patternCache[type]) return ctx.createPattern(patternCache[type], 'repeat');
+    const pc = document.createElement('canvas');
+    if (type === 'grid') {
+      pc.width = 20; pc.height = 20;
+      const pctx = pc.getContext('2d');
+      pctx.strokeStyle = '#333333';
+      pctx.lineWidth = 1;
+      pctx.beginPath();
+      pctx.moveTo(0, 0); pctx.lineTo(20, 0);
+      pctx.moveTo(0, 0); pctx.lineTo(0, 20);
+      pctx.stroke();
+    } else if (type === 'carbon') {
+      pc.width = 10; pc.height = 10;
+      const pctx = pc.getContext('2d');
+      pctx.fillStyle = '#222222';
+      pctx.fillRect(0, 0, 10, 10);
+      pctx.fillStyle = '#333333';
+      pctx.fillRect(0, 0, 5, 5);
+      pctx.fillRect(5, 5, 5, 5);
+    } else {
+      return null;
+    }
+    patternCache[type] = pc;
+    return ctx.createPattern(pc, 'repeat');
+  }
+
+  function traceBezelPath(ctx, cx, cy, r, shape) {
+    ctx.beginPath();
+    if (shape === 'square') {
+      const cr = r * 0.22;
+      const x = cx - r;
+      const y = cy - r;
+      const side = r * 2;
+      ctx.moveTo(x + cr, y);
+      ctx.lineTo(x + side - cr, y);
+      ctx.quadraticCurveTo(x + side, y, x + side, y + cr);
+      ctx.lineTo(x + side, y + side - cr);
+      ctx.quadraticCurveTo(x + side, y + side, x + side - cr, y + side);
+      ctx.lineTo(x + cr, y + side);
+      ctx.quadraticCurveTo(x, y + side, x, y + side - cr);
+      ctx.lineTo(x, y + cr);
+      ctx.quadraticCurveTo(x, y, x + cr, y);
+    } else {
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    }
+  }
+
+  function drawBezel(ctx, cx, cy, r, d, warn) {
+    const s = r / 180;
+    traceBezelPath(ctx, cx, cy, r, d.shape);
+    if (!isTransparent) {
+      ctx.fillStyle = d.backgroundColor;
+      ctx.fill();
+      if (d.backgroundPattern && d.backgroundPattern !== 'none') {
+        const pat = createBgPattern(ctx, d.backgroundPattern);
+        if (pat) {
+          ctx.fillStyle = pat;
+          ctx.fill();
+        }
+      }
+      ctx.lineWidth = Math.max(2, 5 * s);
+      ctx.strokeStyle = warn ? '#ef4444' : d.borderColor;
+      ctx.stroke();
+    } else {
+      ctx.lineWidth = Math.max(2, 4 * s);
+      ctx.strokeStyle = warn ? '#ef4444' : 'rgba(255, 255, 255, 0.16)';
+      ctx.stroke();
+    }
+  }
+
+  function drawClassicNeedle(ctx, cx, cy, r, angle, d, warn) {
+    const s = r / 180;
+    const nwScale = Number(d.needleWidthScale) || 1;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+
+    ctx.beginPath();
+    ctx.fillStyle = warn ? '#ff4444' : d.needleColor;
+    if (d.needleShape === 'sport') {
+      const nw = Math.max(1.5, 3 * s * nwScale);
+      ctx.moveTo(0, -nw);
+      ctx.lineTo(r - 10 * s, 0);
+      ctx.lineTo(0, nw);
+    } else {
+      const nw = Math.max(2, 5 * s * nwScale);
+      ctx.moveTo(0, -nw);
+      ctx.lineTo(r - 30 * s, 0);
+      ctx.lineTo(0, nw);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(4, 10 * s * nwScale), 0, Math.PI * 2);
+    ctx.fillStyle = d.borderColor;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, 2 * s * nwScale);
+    ctx.strokeStyle = '#111111';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function getSpeedAngle(value, max, startAngle, totalAngle) {
+    const breakpoint = 100;
+    const range1Size = breakpoint;
+    const range2Size = Math.max(1, max - breakpoint);
+    const weight1 = 2;
+    const weight2 = 1;
+    const totalWeightedUnits = (range1Size * weight1) + (range2Size * weight2);
+    const anglePerWeightedUnit = totalAngle / totalWeightedUnits;
+    const v = Math.min(Math.max(value, 0), max);
+    if (v <= breakpoint) {
+      return startAngle + v * weight1 * anglePerWeightedUnit;
+    }
+    return startAngle + (breakpoint * weight1 * anglePerWeightedUnit) + ((v - breakpoint) * weight2 * anglePerWeightedUnit);
+  }
+
+  function resolveSignStyleClient(gameId) {
+    const st = pluginOptions.speedLimitSignStyle || 'Auto (EU/US)';
+    if (st === 'EU') return 'EU';
+    if (st === 'US') return 'US';
+    return gameId === 2 ? 'US' : 'EU';
+  }
+
+  function drawSpeedWarningOverlay(ctx, cx, cy, s, isSpeeding, limit, warningMode, signStyle, warningColor) {
+    if (warningMode === 'Icon + Red Number' && isSpeeding) {
+      const oy = cy + 40 * s;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx, oy - 18 * s);
+      ctx.lineTo(cx + 19 * s, oy + 15 * s);
+      ctx.lineTo(cx - 19 * s, oy + 15 * s);
+      ctx.closePath();
+      ctx.fillStyle = warningColor;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, 2 * s);
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 ' + Math.max(8, Math.round(18 * s)) + 'px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', cx, oy + 3 * s);
+      ctx.restore();
+      return;
+    }
+
+    if (warningMode === 'Sign + Red Number' && limit > 0) {
+      const oy = cy + 38 * s;
+      ctx.save();
+      if (signStyle === 'US') {
+        const bw = 46 * s;
+        const bh = 48 * s;
+        const bx = cx - bw / 2;
+        const by = oy - bh / 2;
+        const br = 6 * s;
+        ctx.beginPath();
+        ctx.moveTo(bx + br, by);
+        ctx.lineTo(bx + bw - br, by);
+        ctx.quadraticCurveTo(bx + bw, by, bx + bw, by + br);
+        ctx.lineTo(bx + bw, by + bh - br);
+        ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw - br, by + bh);
+        ctx.lineTo(bx + br, by + bh);
+        ctx.quadraticCurveTo(bx, by + bh, bx, by + bh - br);
+        ctx.lineTo(bx, by + br);
+        ctx.quadraticCurveTo(bx, by, bx + br, by);
+        ctx.closePath();
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.5, (isSpeeding ? 4 : 2.5) * s);
+        ctx.strokeStyle = isSpeeding ? warningColor : '#111111';
+        ctx.stroke();
+
+        ctx.fillStyle = '#111111';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 ' + Math.max(6, Math.round(8 * s)) + 'px Arial, sans-serif';
+        ctx.fillText('LIMIT', cx, oy - 12 * s);
+        ctx.font = '700 ' + Math.max(8, Math.round((limit >= 100 ? 17 : 20) * s)) + 'px Arial, sans-serif';
+        ctx.fillText(String(limit), cx, oy + 7 * s);
+      } else {
+        ctx.beginPath();
+        ctx.arc(cx, oy, 22 * s, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = Math.max(2, 5.5 * s);
+        ctx.strokeStyle = isSpeeding ? warningColor : '#cc0000';
+        ctx.stroke();
+
+        ctx.fillStyle = '#111111';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 ' + Math.max(8, Math.round((limit >= 100 ? 16 : 20) * s)) + 'px Arial, sans-serif';
+        ctx.fillText(String(limit), cx, oy + 1 * s);
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawSpeedGauge(canvas, spdVal, gearTxt) {
+    const { ctx, w, h, dpr } = setupCanvasSize(canvas);
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    const d = getDesign('speed');
+    const cx = w / 2;
+    const cy = h / 2;
+    const r = Math.max(28, Math.min(w, h) * 0.45);
+    const s = r / 180;
+    const startAngle = Math.PI * 0.75;
+    const endAngle = Math.PI * 2.25;
+    const totalAngle = endAngle - startAngle;
+
+    const isMiles = basics.unit === 'Miles';
+    const maxCfg = (d.maxValue && Number(d.maxValue) > 0) ? Math.round(Number(d.maxValue)) : null;
+    const maxSpd = customMax || maxCfg || (isMiles ? 130 : 220);
+    const unitText = isMiles ? 'MPH' : 'KM/H';
+    const useNonLinear = !isMiles && maxSpd > 120;
+    const showScale = scaleOverride !== false;
+    const showGear = gearOverride !== false;
+
+    const warningMode = speedlimitOverride || pluginOptions.speedLimitWarning || 'Red Number';
+    const tol = tolOverride !== null ? tolOverride : (isMiles ? Number(pluginOptions.speedLimitToleranceMph ?? 4) : Number(pluginOptions.speedLimitToleranceKmh ?? 5));
+    const lim = Math.round(convertSpeed(raw.speedLimitMps || 0));
+    const isSpeeding = raw.connected && lim > 0 && spdVal >= (lim + tol);
+    const warningColor = d.warningColor || '#ef4444';
+    const signStyle = resolveSignStyleClient(raw.game ?? 1);
+
+    drawBezel(ctx, cx, cy, r, d, false);
+
+    if (redzoneOverride === true) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 10 * s, startAngle + totalAngle * 0.85, endAngle);
+      ctx.lineWidth = Math.max(4, 12 * s);
+      ctx.strokeStyle = d.redZoneColor;
+      ctx.stroke();
+    }
+
+    const step = maxSpd > 300 ? 5 : 2;
+    const majorEvery = maxSpd > 300 ? 20 : 10;
+    const scaleFont = Number(d.scaleFontScale) || 1;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 ' + Math.max(8, Math.round(18 * s * scaleFont)) + 'px ' + d.fontFamily;
+
+    for (let v = 0; v <= maxSpd; v += step) {
+      const angle = useNonLinear
+        ? getSpeedAngle(v, maxSpd, startAngle, totalAngle)
+        : startAngle + (v / maxSpd) * totalAngle;
+      const isMajor = v % majorEvery === 0;
+      const outerR = r - 10 * s;
+      const innerR = isMajor ? (r - 25 * s) : (r - 18 * s);
+
+      ctx.beginPath();
+      ctx.moveTo(cx + innerR * Math.cos(angle), cy + innerR * Math.sin(angle));
+      ctx.lineTo(cx + outerR * Math.cos(angle), cy + outerR * Math.sin(angle));
+      ctx.lineWidth = Math.max(1, (isMajor ? (d.tickWidthMajor || 3) : (d.tickWidthMinor || 1)) * s);
+      ctx.strokeStyle = d.tickColor;
+      ctx.globalAlpha = isMajor ? 1.0 : 0.6;
+      ctx.stroke();
+      ctx.globalAlpha = 1.0;
+
+      if (showScale && isMajor) {
+        let showLabel = false;
+        if (useNonLinear) {
+          showLabel = v <= 100 || ((v - 100) % 20 === 0);
+        } else if (isMiles || maxSpd > 120) {
+          showLabel = v % 20 === 0;
+        } else {
+          showLabel = true;
+        }
+        if (showLabel) {
+          const textR = r - 45 * s;
+          ctx.fillStyle = d.textColor;
+          ctx.fillText(String(v), cx + textR * Math.cos(angle), cy + textR * Math.sin(angle));
+        }
+      }
+    }
+
+    if (d.showLabel) {
+      ctx.font = '700 ' + Math.max(9, Math.round(24 * s * (Number(d.titleFontScale) || 1))) + 'px ' + d.fontFamily;
+      ctx.fillStyle = d.titleColor;
+      ctx.fillText('SPEED', cx, cy - 50 * s);
+    }
+
+    if (raw.connected) {
+      drawSpeedWarningOverlay(ctx, cx, cy, s, isSpeeding, lim, warningMode, signStyle, warningColor);
+    }
+
+    if (d.showUnit) {
+      ctx.font = '600 ' + Math.max(8, Math.round(16 * s * (Number(d.unitFontScale) || 1))) + 'px ' + d.fontFamily;
+      ctx.fillStyle = d.unitColor;
+      ctx.fillText(unitText, cx, cy + 78 * s);
+    }
+
+    if (d.showNumber) {
+      ctx.font = '700 ' + Math.max(12, Math.round(38 * s * (Number(d.numberFontScale) || 1))) + 'px ' + d.fontFamily;
+      ctx.fillStyle = (warningMode !== 'Off' && isSpeeding) ? warningColor : d.textColor;
+      ctx.fillText(raw.connected ? String(Math.round(spdVal)) : '--', cx, cy + 116 * s);
+    }
+
+    if (showGear && gearTxt) {
+      ctx.font = '700 ' + Math.max(8, Math.round(14 * s)) + 'px ' + d.fontFamily;
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(raw.connected ? gearTxt : '-', cx, cy + 148 * s);
+    }
+
+    const needleAngle = useNonLinear
+      ? getSpeedAngle(spdVal, maxSpd, startAngle, totalAngle)
+      : startAngle + Math.max(0, Math.min(1, spdVal / (maxSpd || 1))) * totalAngle;
+    drawClassicNeedle(ctx, cx, cy, r, needleAngle, d, false);
+    ctx.restore();
+  }
+
+  function drawDial(canvas, key, title, value, minVal, maxVal, unit, decimals, totalSteps, redStartFrac, warn, isFuel) {
+    const { ctx, w, h, dpr } = setupCanvasSize(canvas);
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    const d = getDesign(key);
+    const cx = w / 2;
+    const cy = h / 2;
+    const r = Math.max(28, Math.min(w, h) * 0.45);
+    const s = r / 180;
+    const startAngle = Math.PI * 0.75;
+    const endAngle = Math.PI * 2.25;
+    const sweep = endAngle - startAngle;
+    const norm = Math.max(0, Math.min(1, (value - minVal) / ((maxVal - minVal) || 1)));
+    const showScale = scaleOverride !== false;
+    const showRedZone = (redzoneOverride === true) || (redzoneOverride !== false && redStartFrac < 1);
+    const redFrac = redStartFrac < 1 ? redStartFrac : 0.85;
+
+    drawBezel(ctx, cx, cy, r, d, warn);
+
+    if (showRedZone) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 12 * s, startAngle + sweep * redFrac, endAngle);
+      ctx.lineWidth = Math.max(4, 13 * s);
+      ctx.strokeStyle = d.redZoneColor;
+      ctx.stroke();
+    }
+
+    const steps = Math.max(2, totalSteps);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const scaleFont = Number(d.scaleFontScale) || 1;
+    ctx.font = '700 ' + Math.max(8, Math.round(19 * s * scaleFont)) + 'px ' + d.fontFamily;
+
+    for (let i = 0; i <= steps; i++) {
+      const pct = i / steps;
+      const angle = startAngle + pct * sweep;
+      const isMajor = isFuel ? (i % 2 === 0) : (i % 2 === 0);
+      const x1 = cx + (r - 22 * s) * Math.cos(angle);
+      const y1 = cy + (r - 22 * s) * Math.sin(angle);
+      const x2 = cx + (r - 10 * s) * Math.cos(angle);
+      const y2 = cy + (r - 10 * s) * Math.sin(angle);
+
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineWidth = Math.max(1, (isMajor ? (d.tickWidthMajor || 3) : (d.tickWidthMinor || 1)) * s);
+      ctx.strokeStyle = (showRedZone && pct >= redFrac) ? d.redZoneColor : d.tickColor;
+      ctx.stroke();
+
+      if (showScale && isMajor) {
+        let lbl = '';
+        if (isFuel) {
+          if (i === 0) lbl = 'E';
+          else if (i === steps / 2) lbl = '1/2';
+          else if (i === steps) lbl = 'F';
+        } else {
+          lbl = String(Math.round(minVal + pct * (maxVal - minVal)));
+        }
+        if (lbl) {
+          const tx = cx + (r - 42 * s) * Math.cos(angle);
+          const ty = cy + (r - 42 * s) * Math.sin(angle);
+          ctx.fillStyle = d.textColor;
+          ctx.fillText(lbl, tx, ty);
+        }
+      }
+    }
+
+    if (d.showLabel) {
+      ctx.font = '700 ' + Math.max(9, Math.round(24 * s * (Number(d.titleFontScale) || 1))) + 'px ' + d.fontFamily;
+      ctx.fillStyle = d.titleColor;
+      ctx.fillText(title, cx, cy - 50 * s);
+    }
+
+    if (d.showUnit) {
+      ctx.font = '600 ' + Math.max(8, Math.round(18 * s * (Number(d.unitFontScale) || 1))) + 'px ' + d.fontFamily;
+      ctx.fillStyle = d.unitColor;
+      ctx.fillText(unit, cx, cy + 78 * s);
+    }
+
+    if (d.showNumber) {
+      const valStr = raw.connected ? (isFuel ? (Math.round(value) + ' ' + unit) : value.toFixed(decimals)) : '--';
+      ctx.font = '700 ' + Math.max(11, Math.round((isFuel ? 24 : 30) * s * (Number(d.numberFontScale) || 1))) + 'px ' + d.fontFamily;
+      ctx.fillStyle = warn ? '#fca5a5' : d.textColor;
+      ctx.fillText(valStr, cx, cy + 120 * s);
+    }
+
+    drawClassicNeedle(ctx, cx, cy, r, startAngle + sweep * norm, d, warn);
+    ctx.restore();
+  }
+
+  function drawPedals(canvas) {
+    const { ctx, w, h, dpr } = setupCanvasSize(canvas);
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    const d = getDesign('pedals');
+    const lbl = getLang();
+    if (!isTransparent) {
+      ctx.fillStyle = d.backgroundColor;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    const bars = [
+      { label: lbl.clutch, val: smooth.clutch, color: '#38bdf8' },
+      { label: lbl.brake, val: smooth.brake, color: '#ef4444' },
+      { label: lbl.throttle, val: smooth.throttle, color: '#22c55e' }
+    ];
+
+    const padX = Math.max(12, w * 0.08);
+    const padY = Math.max(14, h * 0.14);
+    const gap = Math.max(8, w * 0.05);
+    const barW = Math.max(18, (w - padX * 2 - gap * 2) / 3);
+    const barH = Math.max(40, h - padY * 2 - 22);
+
+    bars.forEach((b, idx) => {
+      const x = padX + idx * (barW + gap);
+      const y = padY;
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(x, y, barW, barH);
+      const fillH = Math.max(0, Math.min(1, b.val)) * barH;
+      ctx.fillStyle = b.color;
+      ctx.fillRect(x, y + (barH - fillH), barW, fillH);
+
+      ctx.fillStyle = d.textColor;
+      ctx.textAlign = 'center';
+      ctx.font = '700 ' + Math.max(10, Math.round(w * 0.045)) + 'px ' + d.fontFamily;
+      ctx.fillText(raw.connected ? Math.round(b.val * 100) + '%' : '--', x + barW / 2, y + barH + 14);
+      ctx.fillStyle = d.titleColor;
+      ctx.font = '600 ' + Math.max(9, Math.round(w * 0.038)) + 'px ' + d.fontFamily;
+      ctx.fillText(b.label, x + barW / 2, y - 8);
+    });
+
+    ctx.restore();
+  }
+
+  function computeCleanRpmScaleClient(engineRpmMax, designMax) {
+    const base = customMax || (designMax > 0 ? designMax : (engineRpmMax > 0 ? engineRpmMax : 2500));
+    if (base <= 3500) {
+      const maxRpm = Math.max(2500, Math.ceil(base / 500) * 500);
+      return { maxRpm, steps: Math.round(maxRpm / 500) * 2 };
+    }
+    const maxRpm = Math.ceil(base / 1000) * 1000;
+    return { maxRpm, steps: Math.round(maxRpm / 1000) * 2 };
+  }
+
+  function renderGaugeByKey(canvas, key) {
+    if (!canvas) return;
+    const usePsi = (pluginOptions.pressureUnit || 'Bar') === 'PSI';
+    if (key === 'speed') {
+      const spd = convertSpeed(smooth.speed);
+      const gearTxt = raw.connected ? formatGear(raw.gear, raw.shifterType) : '-';
+      drawSpeedGauge(canvas, spd, gearTxt);
+    } else if (key === 'rpm') {
+      const rpmDesign = getDesign('rpm');
+      const rpmScale = computeCleanRpmScaleClient(raw.rpmMax || 2500, Number(rpmDesign.maxValue) || 0);
+      drawDial(canvas, 'rpm', 'RPM', smooth.rpm, 0, rpmScale.maxRpm, 'RPM', 0, rpmScale.steps, 0.90, smooth.rpm > rpmScale.maxRpm * 0.88, false);
+    } else if (key === 'fuel') {
+      const maxF = customMax || Math.max(100, convertFuel(raw.fuelCap || 700));
+      drawDial(canvas, 'fuel', 'FUEL', convertFuel(smooth.fuel), 0, maxF, fuelUnit(), 0, 4, 1.0, Boolean(raw.fuelWarn), true);
+    } else if (key === 'air') {
+      const airVal = usePsi ? (smooth.air || 0) : ((smooth.air || 0) / 14.5038);
+      drawDial(canvas, 'air', 'AIR', airVal, 0, customMax || (usePsi ? 150 : 16), usePsi ? 'PSI' : 'Bar', usePsi ? 0 : 1, usePsi ? 6 : 8, 1.0, Boolean(raw.airWarn), false);
+    } else if (key === 'water') {
+      const isF = basics.temp === 'Fahrenheit';
+      const maxT = customMax || (isF ? 250 : 120);
+      const steps = isF ? 10 : 6;
+      drawDial(canvas, 'water', 'WATER', convertTemp(smooth.waterTemp), 0, maxT, tempUnit(), 0, steps, 0.82, Boolean(raw.waterWarn), false);
+    } else if (key === 'oil') {
+      const isF = basics.temp === 'Fahrenheit';
+      const maxT = customMax || (isF ? 300 : 150);
+      drawDial(canvas, 'oil', 'OIL TEMP', convertTemp(smooth.oilTemp), 0, maxT, tempUnit(), 0, 6, 0.85, false, false);
+    } else if (key === 'oilPressure') {
+      const oilVal = usePsi ? (smooth.oilPress || 0) : ((smooth.oilPress || 0) / 14.5038);
+      drawDial(canvas, 'oilPressure', 'OIL PRES', oilVal, 0, customMax || (usePsi ? 100 : 10), usePsi ? 'PSI' : 'Bar', usePsi ? 0 : 1, 10, 1.0, Boolean(raw.oilWarn), false);
+    } else if (key === 'battery') {
+      const vRaw = raw.battery || 0;
+      if (vRaw > 0 && vRaw <= 16.0) lastBatteryIs12V = true;
+      else if (vRaw >= 17.5 || vRaw <= 0) lastBatteryIs12V = false;
+      const battMax = customMax || (lastBatteryIs12V ? 16 : 30);
+      const battSteps = lastBatteryIs12V ? 8 : 6;
+      drawDial(canvas, 'battery', 'BATTERY', smooth.battery, 0, battMax, 'V', 1, battSteps, 1.0, Boolean(raw.battWarn), false);
+    } else if (key === 'adblue') {
+      const adbluePct = (raw.adblueCap > 0) ? (smooth.adblue / raw.adblueCap) * 100 : 0;
+      drawDial(canvas, 'adblue', 'ADBLUE', adbluePct, 0, customMax || 100, '%', 0, 8, 1.0, Boolean(raw.adblueWarn), false);
+    } else if (key === 'pedals') {
+      drawPedals(canvas);
+    }
+  }
+
+  function computeBusOnBoard(b, idx) {
+    const stops = (Array.isArray(b.stops) && b.stops.length > 0)
+      ? b.stops
+      : (Array.isArray(b.stages) && b.stages.length > 0
+        ? [b.stages[0].source].concat(b.stages.map((s) => s.destination))
+        : []);
+    let total = 0;
+    const limit = Math.min(idx, stops.length - 1);
+    for (let k = 0; k <= limit; k++) {
+      const st = stops[k] || {};
+      const boarded = (st.enteringActual && st.enteringActual > 0) ? st.enteringActual : (st.enteringPlanned || 0);
+      const alighted = (st.leavingActual && st.leavingActual > 0) ? st.leavingActual : (st.leavingPlanned || 0);
+      total += boarded;
+      if (k >= 1) total -= alighted;
+    }
+    return Math.max(0, Math.round(total));
+  }
+
+  function renderBusCard(el) {
+    if (!el) return;
+    const lbl = getLang();
+    const b = raw.bus;
+    const hasRoute = Boolean(b && b.stageCount && ((b.stops && b.stops.length >= 2) || (b.stages && b.stages.length > 0)));
+    if (!raw.connected || !hasRoute) {
+      el.innerHTML =
+        '<div class="bus-head"><span>' + lbl.coach + '</span><span>-</span></div>' +
+        '<div class="bus-next" style="color:#64748b;font-size:14px">' + lbl.noBus + '</div>' +
+        '<div class="bus-meta"><span>-</span><span>-</span></div>';
+      return;
+    }
+    const maxStageIdx = Math.max(0, ((b.stages && b.stages.length) || (b.stops && b.stops.length - 1) || 1) - 1);
+    const idx = Math.max(0, Math.min(b.stageCurrent || 0, maxStageIdx));
+    const stg = b.stages && b.stages[idx];
+    const src = (stg && stg.source) || (b.stops && b.stops[idx]) || {};
+    const dest = (stg && stg.destination) || (b.stops && b.stops[idx + 1]) || {};
+    const onBoard = computeBusOnBoard(b, idx);
+    const stageStr = 'Stop ' + (idx + 1) + '/' + b.stageCount;
+    el.innerHTML =
+      '<div class="bus-head"><span>' + lbl.coach + '</span><span>' + stageStr + '</span></div>' +
+      '<div class="bus-next">' + (dest.name || dest.id || src.name || src.id || '-') + '</div>' +
+      '<div class="bus-meta"><span>ETA ' + formatBusTime(dest.arrivalPlanned) + ' • ' + lbl.onBoard + ': ' + onBoard + '</span>' +
+      '<span>+' + (dest.enteringPlanned || 0) + ' ' + lbl.paxIn + ' / -' + (dest.leavingPlanned || 0) + ' ' + lbl.paxOut + '</span></div>';
+  }
+
+  // Build DOM according to view mode
+  const root = document.getElementById('root');
+  const canvasMap = {};
+  let singleCanvas = null;
+  let busEl = null;
+
+  if (cycleList.length >= 2 && activeView !== 'cluster') {
+    singleCanvas = document.createElement('canvas');
+    singleCanvas.className = 'full-canvas';
+    busEl = document.createElement('div');
+    busEl.className = 'bus-card';
+    root.appendChild(singleCanvas);
+    root.appendChild(busEl);
+
+    const syncCycleDom = () => {
+      const isBus = activeView === 'bus';
+      singleCanvas.style.display = isBus ? 'none' : 'block';
+      busEl.style.display = isBus ? 'flex' : 'none';
+      if (isBus) renderBusCard(busEl);
+    };
+    syncCycleDom();
+
+    root.style.cursor = 'pointer';
+    root.addEventListener('click', function () {
+      cycleIdx = (cycleIdx + 1) % cycleList.length;
+      activeView = cycleList[cycleIdx];
+      syncCycleDom();
+    });
+  } else if (activeView === 'bus') {
+    busEl = document.createElement('div');
+    busEl.className = 'bus-card';
+    root.appendChild(busEl);
+  } else if (GAUGE_TYPES.includes(activeView)) {
+    singleCanvas = document.createElement('canvas');
+    singleCanvas.className = 'full-canvas';
+    root.appendChild(singleCanvas);
+  } else {
+    activeView = 'cluster';
+    root.className = 'cluster-shell';
+    root.innerHTML =
+      '<div class="topbar">' +
+        '<div class="brand"><span id="st-dot" class="dot"></span><span id="st-text">Waiting for Simulator</span></div>' +
+        '<div class="lamps">' +
+          '<span id="l-left" class="lamp">&lt; LEFT</span>' +
+          '<span id="l-beam" class="lamp">BEAM</span>' +
+          '<span id="l-high" class="lamp">HIGH</span>' +
+          '<span id="l-cc" class="lamp">CRUISE</span>' +
+          '<span id="l-park" class="lamp">PARK</span>' +
+          '<span id="l-warn" class="lamp">WARN</span>' +
+          '<span id="l-right" class="lamp">RIGHT &gt;</span>' +
+          '<span id="sp-lim" class="speed-limit-badge" style="display:none">80</span>' +
+        '</div>' +
+        '<div class="urlbar">' +
+          '<select id="w-pick">' +
+            '<option value="speed">Widget: Speed</option>' +
+            '<option value="rpm">Widget: RPM</option>' +
+            '<option value="fuel">Widget: Fuel</option>' +
+            '<option value="air">Widget: Air</option>' +
+            '<option value="water">Widget: Water</option>' +
+            '<option value="oil">Widget: Oil Temp</option>' +
+            '<option value="oilPressure">Widget: Oil Press</option>' +
+            '<option value="battery">Widget: Battery</option>' +
+            '<option value="adblue">Widget: AdBlue</option>' +
+            '<option value="pedals">Widget: Pedals</option>' +
+            '<option value="bus">Widget: Coach Bus</option>' +
+            '<option value="cluster">Full Cockpit</option>' +
+          '</select>' +
+          '<label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" id="w-trans" checked />Transparent</label>' +
+          '<button id="w-copy" class="primary">Copy TP URL</button>' +
+          '<button id="w-help">? Params</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="grid" id="grid"></div>';
+
+    const helpModal = document.createElement('div');
+    helpModal.id = 'w-help-modal';
+    helpModal.className = 'help-backdrop';
+    helpModal.innerHTML =
+      '<div class="help-modal">' +
+        '<div class="help-head"><h3>WebView Views &amp; URL Parameters</h3><button id="w-help-close">Close</button></div>' +
+        '<div>Use <span class="help-code">?view=&lt;name&gt;</span> with optional flags below in Touch Portal <b>Web View</b> buttons.</div>' +
+        '<table class="help-table">' +
+          '<tr><th>Parameter</th><th>Values</th><th>Effect</th></tr>' +
+          '<tr><td><span class="help-code">view</span></td><td>cluster, speed, rpm, fuel, air, water, oil, oilPressure, battery, adblue, pedals, bus</td><td>Single widget or full cockpit</td></tr>' +
+          '<tr><td><span class="help-code">bg</span> / <span class="help-code">transparent</span></td><td>transparent / 1</td><td>Transparent widget background</td></tr>' +
+          '<tr><td><span class="help-code">shape</span></td><td>circle, square</td><td>Dial housing shape</td></tr>' +
+          '<tr><td><span class="help-code">pattern</span></td><td>none, grid, carbon</td><td>Dial background texture</td></tr>' +
+          '<tr><td><span class="help-code">needle</span></td><td>classic, sport</td><td>Needle geometry</td></tr>' +
+          '<tr><td><span class="help-code">scale</span> / <span class="help-code">numbers</span></td><td>0 or 1</td><td>Toggle outer scale numbers / center readout</td></tr>' +
+          '<tr><td><span class="help-code">label</span> / <span class="help-code">unit</span> / <span class="help-code">gear</span></td><td>0 or 1</td><td>Toggle title, unit or gear text</td></tr>' +
+          '<tr><td><span class="help-code">redzone</span></td><td>0 or 1</td><td>Force red zone arc on/off</td></tr>' +
+          '<tr><td><span class="help-code">speedlimit</span> / <span class="help-code">tol</span></td><td>off, red, icon, sign / number</td><td>Speedometer limit warning style &amp; tolerance</td></tr>' +
+          '<tr><td><span class="help-code">cycle</span></td><td>1 or speed,rpm,fuel,bus</td><td>Opt-in tap-to-cycle between views on tap</td></tr>' +
+          '<tr><td><span class="help-code">max</span> / <span class="help-code">lang</span></td><td>number / EN, DE</td><td>Custom max scale or label language</td></tr>' +
+        '</table>' +
+        '<div><b>Tip:</b> Colors, fonts &amp; sizes from <span class="help-code">config/designs.json</span> apply automatically in real time.</div>' +
+      '</div>';
+    document.body.appendChild(helpModal);
+
+    document.getElementById('w-help').addEventListener('click', function () {
+      helpModal.classList.add('open');
+    });
+    document.getElementById('w-help-close').addEventListener('click', function () {
+      helpModal.classList.remove('open');
+    });
+    helpModal.addEventListener('click', function (ev) {
+      if (ev.target === helpModal) helpModal.classList.remove('open');
+    });
+
+    const grid = document.getElementById('grid');
+    GAUGE_TYPES.forEach((k) => {
+      const tile = document.createElement('div');
+      tile.className = 'tile';
+      const c = document.createElement('canvas');
+      tile.appendChild(c);
+      grid.appendChild(tile);
+      canvasMap[k] = c;
+    });
+
+    const busTile = document.createElement('div');
+    busTile.className = 'tile';
+    busTile.style.gridColumn = 'span 2';
+    busEl = document.createElement('div');
+    busEl.className = 'bus-card';
+    busTile.appendChild(busEl);
+    grid.appendChild(busTile);
+
+    document.getElementById('w-copy').addEventListener('click', function () {
+      const pick = document.getElementById('w-pick').value;
+      const tr = document.getElementById('w-trans').checked;
+      const base = (serverInfo.url || window.location.origin).replace(/\/$/, '');
+      const full = base + '/?view=' + encodeURIComponent(pick) + (tr ? '&bg=transparent' : '');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(full).then(() => {
+          this.textContent = 'Copied!';
+          setTimeout(() => { this.textContent = 'Copy TP URL'; }, 1500);
+        }).catch(() => prompt('Copy WebView URL:', full));
+      } else {
+        prompt('Copy WebView URL:', full);
+      }
+    });
+  }
+
+  function updateClusterStatusBar() {
+    if (activeView !== 'cluster') return;
+    const dot = document.getElementById('st-dot');
+    const txt = document.getElementById('st-text');
+    if (!dot || !txt) return;
+    dot.className = 'dot' + (raw.connected ? (raw.paused ? ' paused' : ' ok') : '');
+    txt.textContent = raw.connected
+      ? ((raw.paused ? 'Paused' : 'Live') + ' • ' + (raw.source || serverInfo.source) + ' (' + serverInfo.fps + ' FPS)')
+      : 'Waiting for Simulator';
+
+    const setLamp = (id, on, cls) => {
+      const el = document.getElementById(id);
+      if (el) el.className = 'lamp' + (on ? ' ' + cls : '');
+    };
+
+    setLamp('l-left', raw.connected && (raw.blinkerL || raw.hazard), 'on-green');
+    setLamp('l-right', raw.connected && (raw.blinkerR || raw.hazard), 'on-green');
+    setLamp('l-beam', raw.connected && raw.beamLow, 'on-green');
+    setLamp('l-high', raw.connected && raw.beamHigh, 'on-blue');
+    const ccEl = document.getElementById('l-cc');
+    if (ccEl) {
+      ccEl.className = 'lamp' + (raw.connected && raw.cruiseOn ? ' on-green' : '');
+      ccEl.textContent = raw.connected && raw.cruiseOn ? 'CC ' + Math.round(convertSpeed(raw.cruiseMps)) : 'CRUISE';
+    }
+    setLamp('l-park', raw.connected && raw.parkBrake, 'on-red');
+    const anyWarn = Boolean(raw.fuelWarn || raw.airWarn || raw.oilWarn || raw.waterWarn || raw.battWarn || raw.adblueWarn);
+    setLamp('l-warn', raw.connected && anyWarn, 'on-amber');
+
+    const limEl = document.getElementById('sp-lim');
+    if (limEl) {
+      const lim = Math.round(convertSpeed(raw.speedLimitMps || 0));
+      if (raw.connected && lim > 0) {
+        const isUsSign = resolveSignStyleClient(raw.game ?? 1) === 'US';
+        limEl.className = 'speed-limit-badge' + (isUsSign ? ' us-sign' : '');
+        limEl.style.display = 'inline-flex';
+        limEl.innerHTML = isUsSign ? '<span style="font-size:6px;font-weight:700">LIMIT</span>' + lim : String(lim);
+      } else {
+        limEl.style.display = 'none';
+      }
+    }
+  }
+
+  function frame(now) {
+    const dt = Math.min(0.1, Math.max(0.001, (now - lastFrameTime) / 1000));
+    lastFrameTime = now;
+    const k = 1 - Math.exp(-16 * dt);
+
+    const targets = raw.connected ? {
+      speed: raw.speedMps || 0,
+      rpm: raw.rpm || 0,
+      fuel: raw.fuel || 0,
+      air: raw.air || 0,
+      waterTemp: raw.waterTemp || 0,
+      oilTemp: raw.oilTemp || 0,
+      oilPress: raw.oilPress || 0,
+      battery: raw.battery || 0,
+      adblue: raw.adblue || 0,
+      throttle: raw.throttle || 0,
+      brake: raw.brake || 0,
+      clutch: raw.clutch || 0
+    } : {
+      speed: 0, rpm: 0, fuel: 0, air: 0, waterTemp: 0, oilTemp: 0,
+      oilPress: 0, battery: 0, adblue: 0, throttle: 0, brake: 0, clutch: 0
+    };
+
+    Object.keys(smooth).forEach((prop) => {
+      smooth[prop] += (targets[prop] - smooth[prop]) * k;
+    });
+
+    if (activeView !== 'cluster') {
+      if (singleCanvas && activeView !== 'bus') {
+        renderGaugeByKey(singleCanvas, activeView);
+      }
+    } else {
+      GAUGE_TYPES.forEach((gk) => renderGaugeByKey(canvasMap[gk], gk));
+    }
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  let wsRetryMs = 1000;
+  let wsConnected = false;
+  let httpFallbackTimer = null;
+  let httpInitLoaded = false;
+
+  function applyMsg(msg) {
+    if (!msg) return;
+    if (msg.type === 'init' || msg.type === 'config') {
+      if (msg.basics) basics = Object.assign(basics, msg.basics);
+      if (msg.designs) designs = msg.designs;
+      if (msg.options) pluginOptions = Object.assign(pluginOptions, msg.options);
+      if (msg.fps) serverInfo.fps = msg.fps;
+      if (msg.source) serverInfo.source = msg.source;
+      if (msg.url) serverInfo.url = msg.url;
+      updateClusterStatusBar();
+      renderBusCard(busEl);
+    } else if (msg.type === 'telemetry') {
+      raw = msg;
+      updateClusterStatusBar();
+      renderBusCard(busEl);
+    }
+  }
+
+  function stopHttpFallback() {
+    if (httpFallbackTimer) {
+      clearInterval(httpFallbackTimer);
+      httpFallbackTimer = null;
+    }
+  }
+
+  function pollHttpOnce() {
+    if (wsConnected) return;
+    if (!httpInitLoaded) {
+      fetch('/api/init', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((msg) => {
+          if (msg) {
+            httpInitLoaded = true;
+            applyMsg(msg);
+          }
+        })
+        .catch(() => {});
+    }
+    fetch('/api/telemetry', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((msg) => {
+        if (msg && !wsConnected) {
+          applyMsg(msg);
+        }
+      })
+      .catch(() => {});
+  }
+
+  function startHttpFallback() {
+    if (wsConnected || httpFallbackTimer) return;
+    pollHttpOnce();
+    httpFallbackTimer = setInterval(pollHttpOnce, 100);
+  }
+
+  function connectWs() {
+    const proto = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+    let ws;
+    try {
+      ws = new WebSocket(proto + window.location.host + '/ws');
+    } catch (e) {
+      startHttpFallback();
+      setTimeout(connectWs, 3000);
+      return;
+    }
+
+    const openTimeout = setTimeout(() => {
+      if (!wsConnected) {
+        startHttpFallback();
+      }
+    }, 2500);
+
+    ws.onopen = function () {
+      clearTimeout(openTimeout);
+      wsConnected = true;
+      wsRetryMs = 1000;
+      stopHttpFallback();
+    };
+    ws.onmessage = function (ev) {
+      try {
+        applyMsg(JSON.parse(ev.data));
+      } catch (e) {
+        // ignore malformed frames
+      }
+    };
+    ws.onclose = function () {
+      clearTimeout(openTimeout);
+      wsConnected = false;
+      startHttpFallback();
+      setTimeout(connectWs, wsRetryMs);
+      wsRetryMs = Math.min(5000, wsRetryMs + 1000);
+    };
+    ws.onerror = function () {
+      try {
+        ws.close();
+      } catch (e) {
+        startHttpFallback();
+      }
+    };
+  }
+  connectWs();
+})();
+</script>
+</body>
+</html>

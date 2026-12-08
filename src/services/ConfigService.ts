@@ -3,8 +3,8 @@ import path from 'path';
 import { z } from 'zod';
 import { EventEmitter } from 'events';
 import { logger } from './LoggerService';
+import { CONFIG_DIR, SNAPSHOT_ROOT } from '../utils/paths';
 
-const CONFIG_DIR = path.join(process.cwd(), 'config');
 const CFG_PATH = path.join(CONFIG_DIR, 'cfg.json');
 const USER_CFG_PATH = path.join(CONFIG_DIR, 'usercfg.json');
 
@@ -18,6 +18,14 @@ const CfgSchema = z.object({
     firstInstall: z.boolean().default(false),
     debug: z.boolean().default(false),
     version: z.string().optional(),
+    webviewEnabled: z.boolean().default(true),
+    webviewPort: z.number().int().min(1024).max(65535).default(39520),
+    webviewFps: z.number().int().min(5).max(60).default(30),
+    speedLimitWarning: z.enum(['Off', 'Red Number', 'Icon + Red Number', 'Sign + Red Number']).default('Red Number'),
+    speedLimitToleranceKmh: z.number().min(0).max(50).default(5),
+    speedLimitToleranceMph: z.number().min(0).max(30).default(4),
+    speedLimitSignStyle: z.enum(['Auto (EU/US)', 'EU', 'US']).default('Auto (EU/US)'),
+    pressureUnit: z.enum(['Bar', 'PSI']).default('Bar'),
     previewPage: z.string().optional()
 });
 
@@ -29,9 +37,11 @@ const UserCfgSchema = z.object({
         weight: z.number().min(0).max(3).default(0), // 0: kg, 1: tons...
         temp: z.enum(['Celsius', 'Fahrenheit']).default('Celsius'),
         timeFormat: z.enum(['EU', 'US']).default('EU'),
-        currency: z.string().default('EUR')
+        currency: z.string().default('EUR'),
+        language: z.enum(['EN', 'DE']).default('EN')
     }),
     Modules: z.object({
+        busStates: z.boolean().default(true),
         driverStates: z.boolean().default(true),
         gameStates: z.boolean().default(true),
         gaugeStates: z.boolean().default(true),
@@ -54,6 +64,8 @@ const GaugeDesignSchema = z.object({
     unitColor: z.string().default('#888'),
     needleColor: z.string().default('#ff3333'),
     redZoneColor: z.string().default('#cc0000'),
+    warningColor: z.string().default('#ef4444'),
+    maxValue: z.number().positive().optional(),
     fontFamily: z.string().default('Arial'),
     shape: z.enum(['circle', 'square']).default('circle'),
     backgroundPattern: z.enum(['none', 'grid', 'carbon']).default('none'),
@@ -111,6 +123,18 @@ class ConfigService extends EventEmitter {
         try {
             await fs.ensureDir(CONFIG_DIR);
 
+            // Seed static/default config files from bundled snapshot when missing
+            for (const asset of ['currency.json', 'designs.json']) {
+                const targetPath = path.join(CONFIG_DIR, asset);
+                if (!(await fs.pathExists(targetPath))) {
+                    const snapshotAsset = path.join(SNAPSHOT_ROOT, 'config', asset);
+                    if (await fs.pathExists(snapshotAsset)) {
+                        await fs.copy(snapshotAsset, targetPath);
+                        logger.info(`[ConfigService] Copied default ${asset} to ${targetPath}`);
+                    }
+                }
+            }
+
             // cfg.json
             if (await fs.pathExists(CFG_PATH)) {
                 const raw = await fs.readJSON(CFG_PATH);
@@ -163,6 +187,7 @@ class ConfigService extends EventEmitter {
                     if (newStr !== oldStr) {
                         this._designCfg = result.data;
                         logger.info('[ConfigService] Designs reloaded (Changes detected in designs.json)');
+                        this.emit('designConfigChanged', this._designCfg);
                     }
                 }
             }
@@ -223,6 +248,33 @@ class ConfigService extends EventEmitter {
         }
         this.saveUserCfg();
         this.emit('userConfigChanged', { section, key, value });
+    }
+
+    public getGlobalGaugeNumberScale(): number {
+        const designs = this._designCfg as Record<string, any>;
+        const firstGauge = designs?.speed || Object.values(designs)[0];
+        const scale = Number(firstGauge?.numberFontScale);
+        return Number.isFinite(scale) && scale > 0 ? scale : 1;
+    }
+
+    public setGlobalGaugeNumberScale(scale: number) {
+        const clamped = Math.round(Math.max(0.5, Math.min(2.0, scale)) * 100) / 100;
+        const designs = this._designCfg as Record<string, any>;
+        let changed = false;
+
+        for (const key of Object.keys(designs)) {
+            if (designs[key] && typeof designs[key] === 'object') {
+                if (designs[key].numberFontScale !== clamped) {
+                    designs[key].numberFontScale = clamped;
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed) {
+            this.saveDesignCfg();
+            this.emit('designConfigChanged', { key: 'numberFontScale', value: clamped });
+        }
     }
 }
 

@@ -1,48 +1,28 @@
-$baseUrl = "https://github.com/truckermudgeon/scs-sdk-plugin/releases/latest/download"
-$destDir = "..\bin\scs-sdk-plugin"
+$truckDashBase = "https://raw.githubusercontent.com/Nethercap/truck-companion/HEAD"
+$scsFallbackBase = "https://github.com/truckermudgeon/scs-sdk-plugin/releases/latest/download"
+$destDir = Join-Path $PSScriptRoot "..\bin\scs-sdk-plugin"
 
-# Create Directory
-New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $destDir "windows") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $destDir "macos") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $destDir "linux") | Out-Null
 
-# Defined Files
-$files = @(
-    @{ Name="windows"; Zip="scs-sdk-plugin-windows.zip" },
-    @{ Name="linux"; Zip="scs-sdk-plugin-linux.zip" },
-    @{ Name="macos"; Zip="scs-sdk-plugin-macos.zip" }
-)
-
-# Function to download and extract
-function Install-Plugin($os, $zipName) {
-    $url = "$baseUrl/$zipName"
-    $zipPath = Join-Path $destDir $zipName
-    $extractPath = Join-Path $destDir $os
-
-    Write-Host "Downloading $os plugin..."
-    try {
-        Invoke-WebRequest -Uri $url -OutFile $zipPath
-        
-        Write-Host "Extracting $os plugin..."
-        Expand-Archive -Path $zipPath -DestinationPath $extractPath -Force
-        
-        # Cleanup Zip
-        Remove-Item $zipPath
-        
-        Write-Host "$os plugin installed."
-    } catch {
-        Write-Host "Failed to download $os plugin: $($_.Exception.Message)"
-        # Try fallback name pattern if "latest" uses different naming scheme?
-        # Search result said "build-windows-latest.zip". Let's try that if this fails.
-    }
+Write-Host "Downloading MIT truckdash-telemetry binaries from Nethercap/truck-companion..."
+try {
+    Invoke-WebRequest -Uri "$truckDashBase/client/vendor/truckdash-telemetry.dll" -OutFile (Join-Path $destDir "windows\truckdash-telemetry.dll")
+    Invoke-WebRequest -Uri "$truckDashBase/client/vendor/truckdash-telemetry.dylib" -OutFile (Join-Path $destDir "macos\truckdash-telemetry.dylib")
+    Invoke-WebRequest -Uri "$truckDashBase/plugin/LICENSE" -OutFile (Join-Path $destDir "LICENSE-truckdash-telemetry.txt")
+    Write-Host "truckdash-telemetry binaries updated."
+} catch {
+    Write-Host "Failed to download truckdash-telemetry binaries: $($_.Exception.Message)"
 }
 
-# The search result mentioned "build-windows-latest.zip" specifically.
-# Let's use THAT pattern instead of my guess.
-$files = @(
-    @{ Name="windows"; Zip="build-windows-latest.zip" },
-    @{ Name="linux"; Zip="build-ubuntu-latest.zip" },
-    @{ Name="macos"; Zip="build-macos-latest.zip" }
-)
-
-foreach ($file in $files) {
-    Install-Plugin -os $file.Name -zipName $file.Zip
+Write-Host "Downloading Linux fallback scs-sdk-plugin..."
+try {
+    $linuxZip = Join-Path $destDir "build-ubuntu-latest.zip"
+    Invoke-WebRequest -Uri "$scsFallbackBase/build-ubuntu-latest.zip" -OutFile $linuxZip
+    Expand-Archive -Path $linuxZip -DestinationPath (Join-Path $destDir "linux") -Force
+    Remove-Item $linuxZip
+    Write-Host "Linux fallback scs-sdk-plugin updated."
+} catch {
+    Write-Host "Failed to download Linux fallback plugin: $($_.Exception.Message)"
 }

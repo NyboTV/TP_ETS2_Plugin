@@ -1,4 +1,5 @@
 import { configService } from '../services/ConfigService';
+import { t } from '../utils/i18n';
 
 const getGear = (gears: number, shifter: string): string => {
     if (shifter === "automatic") {
@@ -12,9 +13,6 @@ const getGear = (gears: number, shifter: string): string => {
     }
     return gears.toString();
 };
-
-let hazardLightsOn = false;
-let hazardCounter = 10;
 
 export const mapTruckStates = (telemetry: any) => {
     const truck = telemetry;
@@ -60,23 +58,45 @@ export const mapTruckStates = (telemetry: any) => {
     states.push({ id: 'Nybo.ETS2.Truck.Retarder', value: (truck.retarderBrake ?? 0).toString() });
     states.push({ id: 'Nybo.ETS2.Truck.RetarderStepCount', value: (truck.retarderStepCount ?? 0).toString() });
 
-    let fuel = truck.fuel;
-    let fuelCapacity = truck.fuelCapacity;
+    const lang = t(basics.language);
+
+    let fuel = truck.fuel ?? 0;
+    let fuelCapacity = truck.fuelCapacity ?? 0;
+    let adblue = truck.adblue ?? 0;
+    let adblueCapacity = truck.adblueCapacity ?? 0;
+    let fuelRange = truck.fuelRange ?? 0;
+
+    if (basics.unit === 'Miles') {
+        fuelRange = fuelRange * 0.621371;
+    }
+
+    const rawFuelCapacity = fuelCapacity;
+    const fuelPercent = rawFuelCapacity > 0 ? Math.round((fuel / rawFuelCapacity) * 100) : 0;
+    const rawAdblueCapacity = adblueCapacity;
+    const adbluePercent = rawAdblueCapacity > 0 ? Math.round((adblue / rawAdblueCapacity) * 100) : 0;
 
     if (basics.fluid === 1) { // US Gallon
         fuel = toGallonUS(fuel);
         fuelCapacity = toGallonUS(fuelCapacity);
+        adblue = toGallonUS(adblue);
+        adblueCapacity = toGallonUS(adblueCapacity);
     } else if (basics.fluid === 2) { // UK Gallon
         fuel = toGallonUK(fuel);
         fuelCapacity = toGallonUK(fuelCapacity);
+        adblue = toGallonUK(adblue);
+        adblueCapacity = toGallonUK(adblueCapacity);
     }
 
     states.push({ id: 'Nybo.ETS2.Truck.Fuel', value: Math.round(fuel).toString() });
     states.push({ id: 'Nybo.ETS2.Truck.FuelCapacity', value: Math.round(fuelCapacity).toString() });
-    states.push({ id: 'Nybo.ETS2.Truck.AdBlue', value: Math.round(truck.adblue ?? 0).toString() });
+    states.push({ id: 'Nybo.ETS2.Truck.FuelRange', value: Math.round(fuelRange).toString() });
+    states.push({ id: 'Nybo.ETS2.Truck.FuelPercent', value: `${fuelPercent}%` });
+    states.push({ id: 'Nybo.ETS2.Truck.AdBlue', value: Math.round(adblue).toString() });
+    states.push({ id: 'Nybo.ETS2.Truck.AdBlueCapacity', value: Math.round(adblueCapacity).toString() });
+    states.push({ id: 'Nybo.ETS2.Truck.AdBluePercent', value: `${adbluePercent}%` });
 
     // Fuel Consumption (L/km usually in telemetry)
-    let consumption = truck.fuelAvgConsumption;
+    let consumption = truck.fuelAvgConsumption ?? 0;
 
     if (basics.fluidCon === 1) { // US Gal
         consumption = consumption / 3.785;
@@ -85,33 +105,32 @@ export const mapTruckStates = (telemetry: any) => {
     }
 
     if (basics.unit === 'Miles') {
-        consumption = consumption * 1.609; // L/km -> L/Mile (approx)? 
-        // Logic: if L/km, then L/Mile = L/km * 1.609. Correct.
+        consumption = consumption * 1.609;
     }
 
     states.push({ id: 'Nybo.ETS2.Truck.FuelConsumption', value: consumption.toFixed(2) });
 
-    let oilTemp = truck.oilTemperature;
-    let waterTemp = truck.waterTemperature;
+    let oilTemp = truck.oilTemperature ?? 0;
+    let waterTemp = truck.waterTemperature ?? 0;
+    let brakeTemp = truck.brakeTemperature ?? 0;
 
     if (basics.temp === 'Fahrenheit') {
         oilTemp = toFahrenheit(oilTemp);
         waterTemp = toFahrenheit(waterTemp);
+        brakeTemp = toFahrenheit(brakeTemp);
         states.push({ id: 'Nybo.ETS2.Truck.OilTemp', value: `${Math.floor(oilTemp)} F°` });
         states.push({ id: 'Nybo.ETS2.Truck.WaterTemp', value: `${Math.floor(waterTemp)} F°` });
+        states.push({ id: 'Nybo.ETS2.Truck.BrakeTemperature', value: `${Math.round(brakeTemp)} °F` });
     } else {
         states.push({ id: 'Nybo.ETS2.Truck.OilTemp', value: `${Math.floor(oilTemp)} C°` });
         states.push({ id: 'Nybo.ETS2.Truck.WaterTemp', value: `${Math.floor(waterTemp)} C°` });
+        states.push({ id: 'Nybo.ETS2.Truck.BrakeTemperature', value: `${Math.round(brakeTemp)} °C` });
     }
-
-    // Brake Temperature (Average of all wheels if available, or just first)
-    const brakeTemp = truck.brakeTemperature || 0;
-    states.push({ id: 'Nybo.ETS2.Truck.BrakeTemperature', value: `${Math.round(brakeTemp)} °C` });
 
     states.push({ id: 'Nybo.ETS2.Truck.Truck_Make', value: truck.truckBrand || '-' });
     states.push({ id: 'Nybo.ETS2.Truck.Model', value: truck.truckName || '-' });
-    states.push({ id: 'Nybo.ETS2.Truck.LicensePlate', value: truck.licensePlate || '-' });
-    states.push({ id: 'Nybo.ETS2.Truck.LicensePlateCountry', value: truck.licensePlateCountry || '-' });
+    states.push({ id: 'Nybo.ETS2.Truck.LicensePlate', value: truck.truckLicensePlate || '-' });
+    states.push({ id: 'Nybo.ETS2.Truck.LicensePlateCountry', value: truck.truckLicensePlateCountry || '-' });
 
     // Weights / Wear
     states.push({ id: 'Nybo.ETS2.Truck.wearEngine', value: `${Math.round((truck.wearEngine || 0) * 100)}%` });
@@ -133,24 +152,18 @@ export const mapTruckStates = (telemetry: any) => {
     states.push({ id: 'Nybo.ETS2.Truck.LightsAuxFrontOn', value: (truck.lightsAuxFront ?? 0).toString() });
     states.push({ id: 'Nybo.ETS2.Truck.LightsAuxRoofOn', value: (truck.lightsAuxRoof ?? 0).toString() });
 
-    const left = truck.blinkerLeftOn;
-    const right = truck.blinkerRightOn;
+    const left = Boolean(truck.blinkerLeftOn);
+    const right = Boolean(truck.blinkerRightOn);
+    const hazardLightsOn = Boolean(truck.lightsHazard ?? (left && right));
 
-    if (left && right) {
-        hazardLightsOn = true;
-        hazardCounter = 0;
-    }
-    if (hazardCounter < 10) hazardCounter++;
-    else hazardLightsOn = false;
-
-    let blinkerState = "Off";
-    if (hazardLightsOn) blinkerState = "Hazard";
-    else if (left) blinkerState = "Left";
-    else if (right) blinkerState = "Right";
+    let blinkerState = 'Off';
+    if (hazardLightsOn) blinkerState = 'Hazard';
+    else if (left) blinkerState = 'Left';
+    else if (right) blinkerState = 'Right';
 
     states.push({ id: 'Nybo.ETS2.Truck.HazardLightsOn', value: hazardLightsOn.toString() });
-    states.push({ id: 'Nybo.ETS2.Truck.BlinkerLeftOn', value: (left ?? false).toString() });
-    states.push({ id: 'Nybo.ETS2.Truck.BlinkerRightOn', value: (right ?? false).toString() });
+    states.push({ id: 'Nybo.ETS2.Truck.BlinkerLeftOn', value: left.toString() });
+    states.push({ id: 'Nybo.ETS2.Truck.BlinkerRightOn', value: right.toString() });
     states.push({ id: 'Nybo.ETS2.Truck.BlinkerState', value: blinkerState });
 
     states.push({ id: 'Nybo.ETS2.Truck.FuelWarningOn', value: (truck.fuelWarning ?? false).toString() });
@@ -165,7 +178,7 @@ export const mapTruckStates = (telemetry: any) => {
     states.push({ id: 'Nybo.ETS2.Truck.FuelWarningFactor', value: (truck.fuelWarningFactor ?? 0).toFixed(2) });
     states.push({ id: 'Nybo.ETS2.Truck.AdBlueWarningFactor', value: (truck.adblueWarningFactor ?? 0).toFixed(2) });
     states.push({ id: 'Nybo.ETS2.Truck.AirPressureWarningFactor', value: (truck.airPressureWarningFactor ?? 0).toFixed(2) });
-    states.push({ id: 'Nybo.ETS2.Truck.AirPressureEmergencyWarningFactor', value: (truck.airPressureEmergencyWarningFactor ?? 0).toFixed(2) });
+    states.push({ id: 'Nybo.ETS2.Truck.AirPressureEmergencyWarningFactor', value: (truck.airPressureEmergencyFactor ?? 0).toFixed(2) });
     states.push({ id: 'Nybo.ETS2.Truck.OilPressureWarningFactor', value: (truck.oilPressureWarningFactor ?? 0).toFixed(2) });
     states.push({ id: 'Nybo.ETS2.Truck.WaterTempWarningFactor', value: (truck.waterTemperatureWarningFactor ?? 0).toFixed(2) });
     states.push({ id: 'Nybo.ETS2.Truck.BatteryVoltageWarningFactor', value: (truck.batteryVoltageWarningFactor ?? 0).toFixed(2) });
@@ -175,16 +188,34 @@ export const mapTruckStates = (telemetry: any) => {
 
     states.push({ id: 'Nybo.ETS2.Truck.BatteryVoltage', value: (truck.batteryVoltage ?? 0).toFixed(1) });
     states.push({ id: 'Nybo.ETS2.Truck.AirPressure', value: Math.round(truck.airPressure ?? 0).toString() });
+    states.push({ id: 'Nybo.ETS2.Truck.OilPressure', value: Math.round(truck.oilPressure ?? 0).toString() });
     states.push({ id: 'Nybo.ETS2.Truck.DifferentialRatio', value: (truck.gearDifferential ?? 0).toFixed(2) });
+    states.push({ id: 'Nybo.ETS2.Truck.DifferentialLockOn', value: (truck.differentialLock ?? false).toString() });
+    states.push({ id: 'Nybo.ETS2.Truck.GearRaw', value: (truck.gear ?? 0).toString() });
+    states.push({ id: 'Nybo.ETS2.Truck.EngineMaxRPM', value: Math.round(truck.engineRpmMax ?? 0).toString() });
+    states.push({ id: 'Nybo.ETS2.Truck.WheelCount', value: (truck.truckWheelCount ?? 0).toString() });
 
-    // H-Shifter Position
-    states.push({ id: 'Nybo.ETS2.Truck.HShifterSlot', value: (truck.hshifterSlot ?? 0).toString() });
-    states.push({ id: 'Nybo.ETS2.Truck.HShifterSelector', value: (truck.hshifterSelector ?? 0).toString() });
+    const maxWear = Math.max(
+        truck.wearEngine || 0,
+        truck.wearTransmission || 0,
+        truck.wearCabin || 0,
+        truck.wearChassis || 0,
+        truck.wearWheels || 0
+    );
+    states.push({ id: 'Nybo.ETS2.Truck.TotalWear', value: `${Math.round(maxWear * 100)}%` });
+
+    // H-Shifter Position & Range/Splitter Bitmask
+    const shifterSelector = Array.isArray(truck.shifterToggle)
+        ? truck.shifterToggle.reduce((mask: number, enabled: boolean, idx: number) => (enabled ? mask | (1 << idx) : mask), 0)
+        : (truck.hshifterSelector ?? 0);
+
+    states.push({ id: 'Nybo.ETS2.Truck.HShifterSlot', value: (truck.shifterSlot ?? truck.hshifterSlot ?? 0).toString() });
+    states.push({ id: 'Nybo.ETS2.Truck.HShifterSelector', value: shifterSelector.toString() });
 
     // Shifter Tech
-    states.push({ id: 'Nybo.ETS2.Truck.ShifterType', value: truck.shifterType || 'Unknown' });
-    states.push({ id: 'Nybo.ETS2.Truck.ForwardGears', value: (truck.forwardGears ?? 0).toString() });
-    states.push({ id: 'Nybo.ETS2.Truck.ReverseGears', value: (truck.reverseGears ?? 0).toString() });
+    states.push({ id: 'Nybo.ETS2.Truck.ShifterType', value: truck.shifterType || lang.unknown });
+    states.push({ id: 'Nybo.ETS2.Truck.ForwardGears', value: (truck.gears ?? truck.forwardGears ?? 0).toString() });
+    states.push({ id: 'Nybo.ETS2.Truck.ReverseGears', value: (truck.gearsReverse ?? truck.reverseGears ?? 0).toString() });
     states.push({ id: 'Nybo.ETS2.Truck.SelectorCount', value: (truck.selectorCount ?? 0).toString() });
 
     // Axle Lift
