@@ -1,6 +1,6 @@
 {
   "api": 12,
-  "version": 50200,
+  "version": 50201,
   "name": "TP ETS2 Plugin",
   "id": "TP_ETS2_Plugin",
   "plugin_start_cmd_windows": "\"%TP_PLUGIN_FOLDER%ETS2_Dashboard\\ETS2_Dashboard.exe\"",

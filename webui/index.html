@@ -26,8 +26,27 @@
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     user-select: none;
   }
-  body.transparent-mode, body.transparent-mode .single-wrap {
+  html.transparent-mode,
+  body.transparent-mode,
+  body.transparent-mode .single-wrap,
+  body.transparent-mode .cluster-shell {
     background: transparent !important;
+  }
+  body.transparent-mode {
+    --bg: transparent;
+    --card-bg: transparent;
+  }
+  body.transparent-mode .tile,
+  body.transparent-mode .topbar,
+  body.transparent-mode .bus-card,
+  body.card-transparent .tile,
+  body.card-transparent .topbar,
+  body.card-transparent .bus-card {
+    background: transparent !important;
+    border-color: transparent !important;
+  }
+  body.card-transparent {
+    --card-bg: transparent;
   }
   .single-wrap {
     width: 100vw;
@@ -274,6 +293,8 @@
 
   const initialView = (params.get('view') || 'cluster').trim();
   const isTransparent = params.get('bg') === 'transparent' || parseBoolParam('transparent') === true;
+  const cardParam = (params.get('card') || params.get('cardbg') || '').trim().toLowerCase();
+  const isCardTransparent = cardParam === 'transparent' || cardParam === '0' || cardParam === 'none' || cardParam === 'clear';
   const shapeParam = (params.get('shape') || '').trim().toLowerCase();
   const shapeOverride = (shapeParam === 'circle' || shapeParam === 'square') ? shapeParam : null;
   const patternParam = (params.get('pattern') || '').trim().toLowerCase();
@@ -327,7 +348,11 @@
   let cycleIdx = Math.max(0, cycleList.indexOf(activeView));
 
   if (isTransparent) {
+    document.documentElement.classList.add('transparent-mode');
     document.body.classList.add('transparent-mode');
+  }
+  if (isCardTransparent) {
+    document.body.classList.add('card-transparent');
   }
 
   let basics = { unit: 'Kilometer', fluid: 0, temp: 'Celsius', timeFormat: 'EU', language: 'EN' };
@@ -1096,7 +1121,8 @@
         '<table class="help-table">' +
           '<tr><th>Parameter</th><th>Values</th><th>Effect</th></tr>' +
           '<tr><td><span class="help-code">view</span></td><td>cluster, speed, rpm, fuel, air, water, oil, oilPressure, battery, adblue, pedals, bus</td><td>Single widget or full cockpit</td></tr>' +
-          '<tr><td><span class="help-code">bg</span> / <span class="help-code">transparent</span></td><td>transparent / 1</td><td>Transparent widget background</td></tr>' +
+          '<tr><td><span class="help-code">bg</span> / <span class="help-code">transparent</span></td><td>transparent / 1</td><td>Transparent page &amp; tile background</td></tr>' +
+          '<tr><td><span class="help-code">card</span></td><td>transparent</td><td>Transparent tile/card background only (keeps dial background)</td></tr>' +
           '<tr><td><span class="help-code">shape</span></td><td>circle, square</td><td>Dial housing shape</td></tr>' +
           '<tr><td><span class="help-code">pattern</span></td><td>none, grid, carbon</td><td>Dial background texture</td></tr>' +
           '<tr><td><span class="help-code">needle</span></td><td>classic, sport</td><td>Needle geometry</td></tr>' +

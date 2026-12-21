@@ -1,3 +1,13 @@
+# V5.2.1 - WebView Tile Transparency Fix
+
+This patch fixes transparent backgrounds for Touch Portal WebView tiles and cockpit widgets so your custom page background shows cleanly behind every gauge.
+
+## 🛠️ Bug Fixes & Improvements
+- **Full WebView Background & Tile Transparency (`&bg=transparent`)**: Fixed an issue where dark background layers and cockpit tiles remained visible behind WebView gauges even when `&bg=transparent` was enabled. Your gauge dials keep their own configured colors while the surrounding tile background is now completely transparent.
+- **Tile-Only Transparency Option (`&card=transparent`)**: Added `&card=transparent` for cockpit views if you want transparent gauge tiles while keeping the dark page background.
+
+---
+
 # V5.2.0 - Truck Dash Telemetry, Coaches, 60-FPS WebView Gauges & Touch Portal v4.5+ Upgrade
 
 This major update brings next-generation telemetry support for ETS2 Coaches and ATS Road Trip, silky-smooth 60-FPS WebView instruments for Touch Portal v4.3–v4.5+, interactive dials/sliders, and massive under-the-hood performance and stability improvements — while keeping 100% of your existing Touch Portal pages and button bindings working out of the box.
