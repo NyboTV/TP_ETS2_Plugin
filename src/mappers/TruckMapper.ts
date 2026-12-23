@@ -187,8 +187,16 @@ export const mapTruckStates = (telemetry: any) => {
     states.push({ id: 'Nybo.ETS2.Truck.BlinkerRightActive', value: (truck.blinkerRightActive ?? false).toString() });
 
     states.push({ id: 'Nybo.ETS2.Truck.BatteryVoltage', value: (truck.batteryVoltage ?? 0).toFixed(1) });
-    states.push({ id: 'Nybo.ETS2.Truck.AirPressure', value: Math.round(truck.airPressure ?? 0).toString() });
-    states.push({ id: 'Nybo.ETS2.Truck.OilPressure', value: Math.round(truck.oilPressure ?? 0).toString() });
+    const airPsi = truck.airPressure ?? 0;
+    const oilPsi = truck.oilPressure ?? 0;
+    const pressureUnit = configService.cfg.pressureUnit === 'PSI' ? 'PSI' : 'Bar';
+    if (pressureUnit === 'PSI') {
+        states.push({ id: 'Nybo.ETS2.Truck.AirPressure', value: `${Math.round(airPsi)} PSI` });
+        states.push({ id: 'Nybo.ETS2.Truck.OilPressure', value: `${Math.round(oilPsi)} PSI` });
+    } else {
+        states.push({ id: 'Nybo.ETS2.Truck.AirPressure', value: `${(airPsi / 14.5038).toFixed(1)} Bar` });
+        states.push({ id: 'Nybo.ETS2.Truck.OilPressure', value: `${(oilPsi / 14.5038).toFixed(1)} Bar` });
+    }
     states.push({ id: 'Nybo.ETS2.Truck.DifferentialRatio', value: (truck.gearDifferential ?? 0).toFixed(2) });
     states.push({ id: 'Nybo.ETS2.Truck.DifferentialLockOn', value: (truck.differentialLock ?? false).toString() });
     states.push({ id: 'Nybo.ETS2.Truck.GearRaw', value: (truck.gear ?? 0).toString() });

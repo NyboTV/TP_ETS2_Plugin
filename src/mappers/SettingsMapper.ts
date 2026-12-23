@@ -18,6 +18,7 @@ export const mapSettingsStates = () => {
     states.push({ id: 'Nybo.ETS2.Setting.weightUnit', value: weights[b.weight] || "Tons" });
 
     states.push({ id: 'Nybo.ETS2.Setting.tempUnit', value: b.temp });
+    states.push({ id: 'Nybo.ETS2.Setting.pressureUnit', value: configService.cfg.pressureUnit === 'PSI' ? 'PSI' : 'Bar' });
     states.push({ id: 'Nybo.ETS2.Setting.timeFormat', value: b.timeFormat });
 
     // Fluid Consumption Unit Label

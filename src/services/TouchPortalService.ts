@@ -263,6 +263,14 @@ class TouchPortalService {
                 break;
             }
 
+            case 'setting_pressure': {
+                const currentUnit = configService.cfg.pressureUnit === 'PSI' ? 'PSI' : 'Bar';
+                const newUnit = currentUnit === 'PSI' ? 'Bar' : 'PSI';
+                logger.info(`[TouchPortal] Toggle Pressure Unit: ${currentUnit} -> ${newUnit}`);
+                configService.updateCfg('pressureUnit', newUnit);
+                break;
+            }
+
             case 'setting_time': {
                 const newTime = basics.timeFormat === 'EU' ? 'US' : 'EU';
                 logger.info(`[TouchPortal] Toggle Time Format: ${basics.timeFormat} -> ${newTime}`);

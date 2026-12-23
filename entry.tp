@@ -246,6 +246,15 @@
           "subCategoryId": "ETS2.SubCat.Settings"
         },
         {
+          "id": "setting_pressure",
+          "prefix": "Pressure Unit:",
+          "name": "Fast Switch Pressure Unit",
+          "type": "communicate",
+          "tryInline": "true",
+          "format": "Pressure Unit: Fast Switch between Bar and PSI",
+          "subCategoryId": "ETS2.SubCat.Settings"
+        },
+        {
           "id": "setting_time",
           "prefix": "Time Format:",
           "name": "Fast Switch Time Format",
@@ -588,6 +597,12 @@
           "type": "text",
           "desc": "ETS2:Shows current Temp Unit",
           "default": "SETTING ERROR"
+        },
+        {
+          "id": "Nybo.ETS2.Setting.pressureUnit",
+          "type": "text",
+          "desc": "ETS2:Shows current Pressure Unit (Bar / PSI)",
+          "default": "Bar"
         },
         {
           "id": "Nybo.ETS2.Setting.timeFormat",
