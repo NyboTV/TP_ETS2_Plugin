@@ -1,3 +1,16 @@
+# V5.2.2 - Fast Switch Pressure Unit & Formatted Bar/PSI Readouts
+
+This patch adds one-tap switching between Bar and PSI directly from your Touch Portal buttons and displays air and oil pressure states with their active unit.
+
+## 🚀 What's New
+- **Fast Switch Pressure Unit Action**: Added a new **Fast Switch Pressure Unit** button action under *Unit & Plugin Controls* to toggle between **Bar** and **PSI** on the fly — updating WebView gauges, PNG gauges, and text states immediately.
+- **Active Pressure Unit State**: Added `Nybo.ETS2.Setting.pressureUnit` (`Bar` / `PSI`) so your Touch Portal switch button can display the currently selected pressure unit.
+
+## 🛠️ Bug Fixes & Improvements
+- **Formatted Pressure Readouts (`Bar` / `PSI`)**: `Nybo.ETS2.Truck.AirPressure` and `Nybo.ETS2.Truck.OilPressure` now automatically format values with the active pressure unit (for example `9.3 Bar` or `135 PSI`), matching how temperature states are displayed.
+
+---
+
 # V5.2.1 - WebView Tile Transparency Fix
 
 This patch fixes transparent backgrounds for Touch Portal WebView tiles and cockpit widgets so your custom page background shows cleanly behind every gauge.
