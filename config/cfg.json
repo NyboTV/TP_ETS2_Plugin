@@ -5,7 +5,7 @@
   "OfflineMode": false,
   "firstInstall": false,
   "debug": false,
-  "version": "5.2.2",
+  "version": "5.2.3",
   "webviewEnabled": true,
   "webviewPort": 39520,
   "webviewFps": 30,

@@ -1,3 +1,18 @@
+# V5.2.3 - Mandatory Break Telemetry Support
+
+This patch extends the bundled `truckdash-telemetry` game plugin (Windows & Linux) to read the separate SCS SDK **Mandatory Break** countdown alongside the existing rest/fatigue timer.
+
+## 🚀 What's New
+- **Mandatory Break Telemetry States**: Added 3 new driver states so you can track the Mandatory Break countdown separately from regular fatigue/rest stops:
+  - `Nybo.ETS2.Driver.MandatoryBreakTime` (formatted as `HH:MM`, or `-` if unavailable)
+  - `Nybo.ETS2.Driver.MandatoryBreakMinutes` (remaining minutes as a number for rules and alerts)
+  - `Nybo.ETS2.Driver.MandatoryBreakState` (localized status in `EN` / `DE`)
+- **Updated Game Telemetry Plugin (Windows & Linux)**: Updated the bundled `truckdash-telemetry` plugin to subscribe safely to the `mandatory.break` channel when supported by the game version (older game versions without this channel continue to work cleanly and report `-`).
+
+> **Important:** After updating, run **Install / Repair Game Telemetry Plugin** once inside Touch Portal while ETS2 / ATS is closed to replace your game plugin with the updated version.
+
+---
+
 # V5.2.2 - Fast Switch Pressure Unit & Formatted Bar/PSI Readouts
 
 This patch adds one-tap switching between Bar and PSI directly from your Touch Portal buttons and displays air and oil pressure states with their active unit.

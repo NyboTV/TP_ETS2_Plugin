@@ -1,6 +1,6 @@
 {
   "api": 12,
-  "version": 50202,
+  "version": 50203,
   "name": "TP ETS2 Plugin",
   "id": "TP_ETS2_Plugin",
   "plugin_start_cmd_windows": "\"%TP_PLUGIN_FOLDER%ETS2_Dashboard\\ETS2_Dashboard.exe\"",
@@ -794,6 +794,24 @@
           "id": "Nybo.ETS2.Driver.SleepState",
           "type": "text",
           "desc": "ETS2:Sleep State",
+          "default": "-"
+        },
+        {
+          "id": "Nybo.ETS2.Driver.MandatoryBreakTime",
+          "type": "text",
+          "desc": "ETS2:Next Mandatory Break Time",
+          "default": "-"
+        },
+        {
+          "id": "Nybo.ETS2.Driver.MandatoryBreakMinutes",
+          "type": "text",
+          "desc": "ETS2:Next Mandatory Break Minutes",
+          "default": "-"
+        },
+        {
+          "id": "Nybo.ETS2.Driver.MandatoryBreakState",
+          "type": "text",
+          "desc": "ETS2:Mandatory Break State",
           "default": "-"
         },
         {

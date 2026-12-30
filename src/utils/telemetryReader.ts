@@ -56,6 +56,8 @@ const BUS_R1_STAGES_MAX = 16;
 const BUS_R2_STOP_SIZE = 168;
 const BUS_R2_STOPS_MAX = 65;
 const BUS_R2_STAGES_MAX = 255;
+const EXT_ZONE_OFFSET = 32544;
+const EXT_ZONE_MAGIC = 0x54504558;
 const FILE_MAP_READ = 0x0004;
 
 interface WinShmBindings {
@@ -299,6 +301,24 @@ export function parseBusZone(buffer: Buffer): BusTelemetry | null {
 }
 
 /**
+ * Parses TP_ETS2_Plugin Zone 16 extension block (offset 32544) for optional channels
+ * such as SCS SDK `"mandatory.break"`.
+ */
+export function parseExtZone(buffer: Buffer): { mandatoryBreakAvailable: boolean; mandatoryBreak: number | null } {
+    if (!Buffer.isBuffer(buffer) || buffer.length < EXT_ZONE_OFFSET + 16) {
+        return { mandatoryBreakAvailable: false, mandatoryBreak: null };
+    }
+    const magic = buffer.readUInt32LE(EXT_ZONE_OFFSET);
+    const version = buffer.readUInt32LE(EXT_ZONE_OFFSET + 4);
+    const available = buffer.readUInt32LE(EXT_ZONE_OFFSET + 8);
+    const mandatoryBreak = buffer.readInt32LE(EXT_ZONE_OFFSET + 12);
+    if (magic === EXT_ZONE_MAGIC && version >= 1 && available === 1) {
+        return { mandatoryBreakAvailable: true, mandatoryBreak };
+    }
+    return { mandatoryBreakAvailable: false, mandatoryBreak: null };
+}
+
+/**
  * Decodes a 32 KB shared-memory telemetry buffer into the standard SCS telemetry object
  * plus Truck Dash Zone 15 bus data (if present).
  */
@@ -324,8 +344,13 @@ export function parseTelemetryBuffer(
 
     if (source === 'TruckDashTelemetry') {
         data.bus = parseBusZone(buffer);
+        const ext = parseExtZone(buffer);
+        data.mandatoryBreakAvailable = ext.mandatoryBreakAvailable;
+        data.mandatoryBreak = ext.mandatoryBreak;
     } else {
         data.bus = null;
+        data.mandatoryBreakAvailable = false;
+        data.mandatoryBreak = null;
     }
     data.telemetrySource = source;
 

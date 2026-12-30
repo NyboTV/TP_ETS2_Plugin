@@ -7,6 +7,10 @@ export interface TranslationBundle {
     sleepUrgent: string;
     sleepTired: string;
     sleepRested: string;
+    mandatoryBreakNow: string;
+    mandatoryBreakUrgent: string;
+    mandatoryBreakSoon: string;
+    mandatoryBreakOk: string;
     unknown: string;
     now: string;
     overdue: string;
@@ -26,6 +30,10 @@ const BUNDLES: Record<SupportedLanguage, TranslationBundle> = {
         sleepUrgent: 'Rest needed soon!',
         sleepTired: 'Tired',
         sleepRested: 'Rested',
+        mandatoryBreakNow: 'Mandatory break now!',
+        mandatoryBreakUrgent: 'Break needed soon!',
+        mandatoryBreakSoon: 'Break approaching',
+        mandatoryBreakOk: 'OK',
         unknown: 'Unknown',
         now: 'Now',
         overdue: 'Overdue',
@@ -43,6 +51,10 @@ const BUNDLES: Record<SupportedLanguage, TranslationBundle> = {
         sleepUrgent: 'Dringend Pause!',
         sleepTired: 'Müde',
         sleepRested: 'Ausgeruht',
+        mandatoryBreakNow: 'Pflichtpause jetzt!',
+        mandatoryBreakUrgent: 'Pflichtpause bald!',
+        mandatoryBreakSoon: 'Pause naht',
+        mandatoryBreakOk: 'OK',
         unknown: 'Unbekannt',
         now: 'Jetzt',
         overdue: 'Überfällig',
